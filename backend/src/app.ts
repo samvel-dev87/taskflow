@@ -13,6 +13,7 @@ import { requestLogger } from "@common/middleware/request-logger.middleware";
 import { errorMiddleware } from "@common/middleware/error.middleware";
 import { notFoundMiddleware } from "@common/middleware/not-found.middleware";
 import { registerRoutes } from "@routes/index";
+import { registerStaticFrontend } from "@common/middleware/static.middleware";
 
 export function createApp(): express.Application {
   const app = express();
@@ -87,6 +88,9 @@ export function createApp(): express.Application {
 
   // ─── Routes ──────────────────────────────────────────────────────────────────
   registerRoutes(app);
+
+  // ─── SPA static files (production monolith deploy) ───────────────────────────
+  registerStaticFrontend(app);
 
   // ─── 404 handler ─────────────────────────────────────────────────────────────
   app.use(notFoundMiddleware);

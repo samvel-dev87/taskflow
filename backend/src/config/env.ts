@@ -1,11 +1,39 @@
 import { z } from "zod";
 
+function applyRedisUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const redisUrl = env["REDIS_URL"];
+  if (!redisUrl || env["REDIS_HOST"]) {
+    return env;
+  }
+
+  try {
+    const parsed = new URL(redisUrl);
+    const nextEnv = { ...env };
+    nextEnv["REDIS_HOST"] = parsed.hostname;
+    nextEnv["REDIS_PORT"] = parsed.port || "6379";
+    if (parsed.password) {
+      nextEnv["REDIS_PASSWORD"] = decodeURIComponent(parsed.password);
+    }
+    const db = parsed.pathname.replace(/^\//, "");
+    if (db) {
+      nextEnv["REDIS_DB"] = db;
+    }
+    return nextEnv;
+  } catch {
+    return env;
+  }
+}
+
 const envSchema = z.object({
   // Application
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(5000),
   CLIENT_URL: z.string().url(),
   API_PREFIX: z.string().default("/api/v1"),
+  SERVE_FRONTEND: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 
   // Database
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
@@ -58,7 +86,7 @@ const envSchema = z.object({
   TURN_CREDENTIAL: z.string().optional(),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const parsed = envSchema.safeParse(applyRedisUrl(process.env));
 
 if (!parsed.success) {
   const formatted = parsed.error.format();

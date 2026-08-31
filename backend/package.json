@@ -13,6 +13,7 @@
     "dev:ci": "prisma generate && tsx --tsconfig tsconfig.json src/server.ts",
     "build": "tsc --project tsconfig.build.json && tsc-alias -p tsconfig.build.json",
     "start": "node dist/server.js",
+    "start:production": "prisma migrate deploy && node dist/server.js",
     "lint": "eslint src --max-warnings 0",
     "lint:fix": "eslint src --fix",
     "format": "prettier --write \"src/**/*.ts\"",

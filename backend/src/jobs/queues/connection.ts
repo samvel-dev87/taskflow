@@ -1,15 +1,4 @@
-import type { ConnectionOptions } from "bullmq";
-import { env } from "@config/env";
-
-export function getBullMQConnection(): ConnectionOptions {
-  return {
-    host: env.REDIS_HOST,
-    port: env.REDIS_PORT,
-    db: env.REDIS_DB,
-    ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
-    maxRetriesPerRequest: null,
-  };
-}
+export { getBullMQConnection } from "@config/redis-options";
 
 export const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
