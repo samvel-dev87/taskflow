@@ -16,6 +16,9 @@ interface CreateTaskModalProps {
   members: WorkspaceMember[];
   open: boolean;
   onClose: () => void;
+  parentTaskId?: string;
+  parentTaskTitle?: string;
+  defaultColumnId?: string;
 }
 
 type FormValues = CreateTaskPayload & { dueDate?: dayjs.Dayjs };
@@ -26,6 +29,9 @@ export default function CreateTaskModal({
   members,
   open,
   onClose,
+  parentTaskId,
+  parentTaskTitle,
+  defaultColumnId,
 }: CreateTaskModalProps) {
   const { isMobile } = useBreakpoint();
   const { isOnline } = usePresence();
@@ -33,7 +39,7 @@ export default function CreateTaskModal({
   const { data: boardColumns } = useBoardColumns(workspaceId, projectId);
   const { mutate: createTask, isPending, error, reset } = useCreateTask(workspaceId, projectId);
 
-  const defaultColumnId = boardColumns?.[0]?.id;
+  const initialColumnId = defaultColumnId ?? boardColumns?.[0]?.id;
 
   const handleClose = (): void => {
     form.resetFields();
@@ -46,11 +52,12 @@ export default function CreateTaskModal({
       {
         title: values.title,
         description: values.description,
-        columnId: values.columnId ?? defaultColumnId,
+        columnId: values.columnId ?? initialColumnId,
         priority: values.priority ?? "MEDIUM",
         category: values.category ?? "TASK",
         dueDate: values.dueDate?.toISOString(),
-        assigneeIds: values.assigneeIds,
+        assigneeId: values.assigneeId,
+        parentTaskId,
       },
       { onSuccess: () => handleClose() },
     );
@@ -58,11 +65,11 @@ export default function CreateTaskModal({
 
   return (
     <Modal
-      title="Create task"
+      title={parentTaskId ? `Add subtask to "${parentTaskTitle ?? "task"}"` : "Create task"}
       open={open}
       onCancel={handleClose}
       onOk={() => form.submit()}
-      okText="Create task"
+      okText={parentTaskId ? "Add subtask" : "Create task"}
       confirmLoading={isPending}
       destroyOnClose
       width={isMobile ? "100%" : 520}
@@ -76,7 +83,7 @@ export default function CreateTaskModal({
         layout="vertical"
         onFinish={handleSubmit}
         requiredMark={false}
-        initialValues={{ priority: "MEDIUM", category: "TASK", columnId: defaultColumnId }}
+        initialValues={{ priority: "MEDIUM", category: "TASK", columnId: initialColumnId }}
       >
         <Form.Item
           name="title"
@@ -93,7 +100,7 @@ export default function CreateTaskModal({
           <Input.TextArea rows={3} placeholder="Add details..." maxLength={5000} showCount />
         </Form.Item>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr 1fr", gap: 12 }}>
           <Form.Item name="columnId" label="Column">
             <Select
               options={(boardColumns ?? []).map((c) => ({
@@ -139,10 +146,10 @@ export default function CreateTaskModal({
           <DatePicker style={{ width: "100%" }} />
         </Form.Item>
 
-        <Form.Item name="assigneeIds" label="Assignees">
+        <Form.Item name="assigneeId" label="Assignee">
           <Select
-            mode="multiple"
-            placeholder="Select team members"
+            allowClear
+            placeholder="Select assignee"
             options={members.map((m) => ({
               value: m.userId,
               label: m.user.name,
@@ -161,7 +168,6 @@ export default function CreateTaskModal({
                 </Space>
               );
             }}
-            allowClear
           />
         </Form.Item>
       </Form>

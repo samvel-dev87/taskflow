@@ -194,6 +194,7 @@ function AppLayoutShell() {
 
   const siderWidth = collapsed ? 80 : 240;
   const contentMargin = isMobile ? 0 : siderWidth;
+  const isMessagesRoute = location.pathname.startsWith("/messages");
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -230,7 +231,21 @@ function AppLayoutShell() {
         {sidebarMenu}
       </Drawer>
 
-      <Layout style={{ marginLeft: contentMargin, transition: "margin-left 0.2s" }}>
+      <Layout
+        style={{
+          marginLeft: contentMargin,
+          transition: "margin-left 0.2s",
+          ...(isMessagesRoute
+            ? {
+                height: "100dvh",
+                maxHeight: "100dvh",
+                display: "flex",
+                flexDirection: "column",
+                overflow: "hidden",
+              }
+            : {}),
+        }}
+      >
         <Header
           className="app-layout-header"
           style={{
@@ -240,10 +255,11 @@ function AppLayoutShell() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            position: "sticky",
+            position: isMessagesRoute ? "relative" : "sticky",
             top: 0,
             zIndex: 99,
             gap: 8,
+            flexShrink: 0,
           }}
         >
           <Button
@@ -293,11 +309,19 @@ function AppLayoutShell() {
         </Header>
 
         <Content
-          className="app-layout-content"
+          className={`app-layout-content${isMessagesRoute ? " app-layout-content--messages" : ""}`}
           style={{
             padding: isMobile ? 12 : 24,
             background: "#f5f7ff",
-            minHeight: "calc(100dvh - 64px)",
+            ...(isMessagesRoute
+              ? {
+                  flex: 1,
+                  minHeight: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  overflow: "hidden",
+                }
+              : { minHeight: "calc(100dvh - 64px)" }),
           }}
         >
           <Outlet />

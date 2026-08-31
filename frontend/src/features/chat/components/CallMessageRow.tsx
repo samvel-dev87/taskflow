@@ -1,4 +1,3 @@
-import { Typography } from "antd";
 import {
   PhoneOutlined,
   VideoCameraOutlined,
@@ -13,8 +12,6 @@ import {
   getCallMessageLabel,
   isMissedCallForViewer,
 } from "../utils/call-message.util";
-
-const { Text } = Typography;
 
 interface CallMessageRowProps {
   message: ChatMessage;
@@ -38,6 +35,10 @@ function CallDirectionIcon({
   return <ArrowDownOutlined style={{ fontSize: 12 }} />;
 }
 
+function formatCallTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export default function CallMessageRow({ message, viewerId }: CallMessageRowProps) {
   const missed = isMissedCallForViewer(message, viewerId);
   const rejected = message.callOutcome === "REJECTED";
@@ -46,59 +47,31 @@ export default function CallMessageRow({ message, viewerId }: CallMessageRowProp
   const label = getCallMessageLabel(message, viewerId);
   const isInitiator = message.callInitiatorId === viewerId;
 
-  const accent = missed || rejected ? "#ef4444" : isInitiator ? "#6366f1" : "#059669";
-  const background =
-    missed || rejected
-      ? "rgba(239, 68, 68, 0.08)"
-      : isInitiator
-        ? "rgba(99, 102, 241, 0.08)"
-        : "rgba(5, 150, 105, 0.08)";
+  const tone = missed || rejected ? "danger" : isInitiator ? "outgoing" : "incoming";
 
   return (
     <div
-      style={{
-        display: "flex",
-        justifyContent: isInitiator ? "flex-end" : "flex-start",
-        margin: "10px 0 14px",
-      }}
+      className={`messages-bubble-row messages-call-row messages-call-row--${isInitiator ? "own" : "other"}`}
     >
-      <div
-        style={{
-          display: "inline-flex",
-          flexDirection: "column",
-          alignItems: isInitiator ? "flex-end" : "flex-start",
-          gap: 4,
-          maxWidth: "min(72%, 520px)",
-        }}
-      >
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "8px 16px",
-            borderRadius: isInitiator ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-            background,
-            color: accent,
-            fontSize: 13,
-            fontWeight: 500,
-            border: `1px solid ${missed || rejected ? "rgba(239,68,68,0.15)" : isInitiator ? "rgba(99,102,241,0.12)" : "rgba(5,150,105,0.12)"}`,
-          }}
-        >
-          <CallDirectionIcon message={message} viewerId={viewerId} missed={missed} />
-          {isVideo ? (
-            <VideoCameraOutlined style={{ fontSize: 14 }} />
-          ) : (
-            <PhoneOutlined style={{ fontSize: 14 }} />
-          )}
-          <span>{label}</span>
-          {duration && (
-            <Text style={{ fontSize: 12, color: accent, marginLeft: 2 }}>{duration}</Text>
-          )}
+      <div className="messages-call-row__content">
+        <div className={`messages-call-pill messages-call-pill--${tone}`}>
+          <span className="messages-call-pill__icons" aria-hidden>
+            <CallDirectionIcon message={message} viewerId={viewerId} missed={missed} />
+            {isVideo ? <VideoCameraOutlined /> : <PhoneOutlined />}
+          </span>
+          <span className="messages-call-pill__text">
+            <span className="messages-call-pill__label">{label}</span>
+            {duration && (
+              <>
+                <span className="messages-call-pill__sep">·</span>
+                <span className="messages-call-pill__duration">{duration}</span>
+              </>
+            )}
+          </span>
         </div>
-        <Text type="secondary" style={{ fontSize: 11 }}>
-          {new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-        </Text>
+        <time className="messages-call-pill__time" dateTime={message.createdAt}>
+          {formatCallTime(message.createdAt)}
+        </time>
       </div>
     </div>
   );

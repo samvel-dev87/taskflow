@@ -1,4 +1,5 @@
 import { ForbiddenError, NotFoundError } from "@common/errors";
+import { formatTicketKey } from "@common/utils/ticket-key.util";
 import * as analyticsRepository from "./analytics.repository";
 import type {
   DashboardAnalyticsDto,
@@ -23,10 +24,6 @@ function formatActivityMessage(
       return `${actor} moved "${taskTitle ?? "a task"}"`;
     case "TASK_DELETED":
       return `${actor} deleted "${taskTitle ?? "a task"}"`;
-    case "TASK_ASSIGNEE_ADDED":
-      return `${actor} added an assignee to "${taskTitle ?? "a task"}"`;
-    case "TASK_ASSIGNEE_REMOVED":
-      return `${actor} removed an assignee from "${taskTitle ?? "a task"}"`;
     case "COMMENT_CREATED":
       return `${actor} commented on "${taskTitle ?? "a task"}"`;
     case "COMMENT_UPDATED":
@@ -72,27 +69,60 @@ export async function getDashboardAnalytics(
     workspaceIds = await analyticsRepository.getMemberWorkspaceIds(userId);
   }
 
-  const [stats, memberCount, recentTasks, activityLogs] = await Promise.all([
+  const STAT_TASK_LIMIT = 25;
+
+  const [
+    stats,
+    memberCount,
+    completedTasks,
+    inProgressTasks,
+    overdueTasks,
+    members,
+    recentTasks,
+    activityLogs,
+  ] = await Promise.all([
     analyticsRepository.countTaskStats(workspaceIds),
     analyticsRepository.countMembers(workspaceIds),
+    analyticsRepository.findCompletedTasks(workspaceIds, STAT_TASK_LIMIT),
+    analyticsRepository.findInProgressTasks(workspaceIds, STAT_TASK_LIMIT),
+    analyticsRepository.findOverdueTasks(workspaceIds, STAT_TASK_LIMIT),
+    analyticsRepository.findWorkspaceMembersList(workspaceIds),
     analyticsRepository.findRecentTasks(workspaceIds, 8),
     analyticsRepository.findRecentActivity(workspaceIds, 12),
   ]);
 
-  const recentActivity: RecentActivityDto[] = activityLogs.map((log) => ({
-    id: log.id,
-    action: log.action,
-    message: formatActivityMessage(
-      log.action,
-      log.user?.name ?? null,
-      log.task?.title ?? null,
-      log.project?.name ?? null,
-    ),
-    createdAt: log.createdAt,
-    user: log.user,
-    project: log.project,
-    task: log.task,
-  }));
+  const recentActivity: RecentActivityDto[] = activityLogs.map((log) => {
+    const task = log.task
+      ? {
+          id: log.task.id,
+          title: log.task.title,
+          ticketNumber: log.task.ticketNumber,
+          ticketKey: formatTicketKey(log.task.project.keyPrefix, log.task.ticketNumber),
+        }
+      : null;
+
+    return {
+      id: log.id,
+      action: log.action,
+      message: formatActivityMessage(
+        log.action,
+        log.user?.name ?? null,
+        task?.ticketKey ?? task?.title ?? null,
+        log.project?.name ?? null,
+      ),
+      createdAt: log.createdAt,
+      user: log.user,
+      project: log.project,
+      task,
+    };
+  });
+
+  const mapStatTask = (task: (typeof completedTasks)[number]) => ({
+    ...task,
+    ticketKey: formatTicketKey(task.project.keyPrefix, task.ticketNumber),
+  });
+
+  const recentTasksWithKeys = recentTasks.map(mapStatTask);
 
   return {
     workspaceId,
@@ -104,7 +134,13 @@ export async function getDashboardAnalytics(
       memberCount,
       totalTasks: stats.total,
     },
-    recentTasks,
+    statTasks: {
+      completed: completedTasks.map(mapStatTask),
+      inProgress: inProgressTasks.map(mapStatTask),
+      overdue: overdueTasks.map(mapStatTask),
+    },
+    members,
+    recentTasks: recentTasksWithKeys,
     recentActivity,
   };
 }

@@ -12,7 +12,8 @@ export const createTaskSchema = z.object({
   priority: z.nativeEnum(TaskPriority).optional(),
   category: z.nativeEnum(TaskCategory).optional(),
   dueDate: z.string().optional(),
-  assigneeIds: z.array(z.string().uuid("Invalid assignee ID")).optional(),
+  assigneeId: z.string().uuid("Invalid assignee ID").optional(),
+  parentTaskId: z.string().uuid("Invalid parent task ID").optional(),
 });
 
 export const updateTaskSchema = z.object({
@@ -23,6 +24,8 @@ export const updateTaskSchema = z.object({
   category: z.nativeEnum(TaskCategory).optional(),
   dueDate: z.string().nullable().optional(),
   isArchived: z.boolean().optional(),
+  assigneeId: z.string().uuid("Invalid assignee ID").nullable().optional(),
+  parentTaskId: z.string().uuid("Invalid parent task ID").nullable().optional(),
 });
 
 export const updateTaskColumnSchema = z.object({
@@ -39,10 +42,6 @@ export const moveTaskSchema = z.object({
   index: z.number().int().min(0, "Index must be 0 or greater"),
 });
 
-export const addAssigneeSchema = z.object({
-  userId: z.string().uuid("Invalid user ID"),
-});
-
 export const listTasksQuerySchema = z.object({
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),
@@ -55,15 +54,14 @@ export const listTasksQuerySchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => v === "true"),
+  rootOnly: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => v !== "false"),
 });
 
 export const taskParamSchema = z.object({
   taskId: z.string().uuid("Invalid task ID"),
-});
-
-export const taskAssigneeParamSchema = z.object({
-  taskId: z.string().uuid("Invalid task ID"),
-  userId: z.string().uuid("Invalid user ID"),
 });
 
 export const projectTaskParamSchema = z.object({

@@ -58,7 +58,7 @@ describe("Comments API", () => {
     const projectRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Comments Project" })
+      .send({ name: "Comments Project", keyPrefix: "CP" })
       .expect(201);
     projectId = projectRes.body.data.project.id;
 

@@ -26,6 +26,12 @@
     padding: 12px !important;
   }
 
+  /* Messenger full-bleed on small screens */
+  .app-layout-content--messages .messages-page--mobile {
+    margin: -12px;
+    width: calc(100% + 24px);
+  }
+
   .app-layout-header {
     padding: 0 12px !important;
   }
@@ -94,5 +100,12 @@
   .workspaces-search-input {
     max-width: 100% !important;
     width: 100% !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .app-layout-content--messages .messages-page--mobile {
+    margin: -8px;
+    width: calc(100% + 16px);
   }
 }

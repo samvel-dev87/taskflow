@@ -40,7 +40,7 @@ describe("Analytics API", () => {
     const projectRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Analytics Project" })
+      .send({ name: "Analytics Project", keyPrefix: "AN" })
       .expect(201);
     projectId = projectRes.body.data.project.id;
 
@@ -59,6 +59,7 @@ describe("Analytics API", () => {
         {
           title: "Done task",
           projectId,
+          ticketNumber: 1,
           createdById: ownerRes.body.data.user.id,
           columnId: doneColumnId,
           position: 1000,
@@ -66,6 +67,7 @@ describe("Analytics API", () => {
         {
           title: "Active task",
           projectId,
+          ticketNumber: 2,
           createdById: ownerRes.body.data.user.id,
           columnId: todoColumnId,
           position: 2000,
@@ -73,6 +75,7 @@ describe("Analytics API", () => {
         {
           title: "Overdue task",
           projectId,
+          ticketNumber: 3,
           createdById: ownerRes.body.data.user.id,
           columnId: todoColumnId,
           position: 3000,

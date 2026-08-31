@@ -5,8 +5,6 @@ import * as taskController from "./task.controller";
 import commentTaskRoutes from "@modules/comments/comment-task.routes";
 import attachmentTaskRoutes from "@modules/attachments/attachment-task.routes";
 import {
-  addAssigneeSchema,
-  taskAssigneeParamSchema,
   taskParamSchema,
   moveTaskSchema,
   updateTaskPositionSchema,
@@ -60,19 +58,6 @@ router.patch(
   validate(taskParamSchema, "params"),
   validate(moveTaskSchema),
   taskController.move,
-);
-
-router.post(
-  "/:taskId/assignees",
-  validate(taskParamSchema, "params"),
-  validate(addAssigneeSchema),
-  taskController.addAssignee,
-);
-
-router.delete(
-  "/:taskId/assignees/:userId",
-  validate(taskAssigneeParamSchema, "params"),
-  taskController.removeAssignee,
 );
 
 export default router;

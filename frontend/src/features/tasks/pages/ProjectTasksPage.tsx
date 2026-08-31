@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Button, Spin, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ArrowLeftOutlined, PlusOutlined, SettingOutlined } from "@ant-design/icons";
@@ -14,12 +14,13 @@ import { useProjectTasksSocket } from "../hooks/useProjectTasksSocket";
 import CreateTaskModal from "../components/CreateTaskModal";
 import TaskDetailDrawer from "../components/TaskDetailDrawer";
 import TaskFiltersBar, { type AssigneeFilter, type ViewMode } from "../components/TaskFiltersBar";
-import TaskAssigneeAvatars from "../components/TaskAssigneeAvatars";
+import TaskAssigneeAvatar from "../components/TaskAssigneeAvatar";
 import TaskDueDateBadge from "../components/TaskDueDateBadge";
 import TaskCategoryTag from "../components/TaskCategoryTag";
 import TaskPriorityIcon from "../components/TaskPriorityIcon";
 import TaskPriorityTag from "../components/TaskPriorityTag";
 import TaskStatusTag from "../components/TaskStatusTag";
+import TaskTitleRow from "../components/TaskTitleRow";
 import KanbanBoard from "../components/KanbanBoard";
 import type { Task, TaskCategory, TaskPriority } from "../types/task.types";
 
@@ -27,15 +28,20 @@ const { Title, Text } = Typography;
 
 export default function ProjectTasksPage() {
   const { workspaceId, projectId } = useParams<{ workspaceId: string; projectId: string }>();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { isMobile } = useBreakpoint();
   const [search, setSearch] = useState("");
   const [columnFilter, setColumnFilter] = useState<string | undefined>();
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | undefined>();
   const [categoryFilter, setCategoryFilter] = useState<TaskCategory | undefined>();
-  const [assigneeFilter, setAssigneeFilter] = useState<AssigneeFilter | undefined>();
+  const [assigneeFilter, setAssigneeFilter] = useState<AssigneeFilter | undefined>(() =>
+    searchParams.get("assignee") === "me" ? "me" : undefined,
+  );
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>("board");
+  const [viewMode, setViewMode] = useState<ViewMode>(() =>
+    searchParams.get("view") === "list" ? "list" : "board",
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [boardSettingsOpen, setBoardSettingsOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
@@ -129,14 +135,15 @@ export default function ProjectTasksPage() {
       render: (title: string, record) => (
         <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
           <TaskPriorityIcon priority={record.priority} size={15} />
-          <div>
-            <div style={{ fontWeight: 500 }}>{title}</div>
-            {record.description && (
-              <Text type="secondary" style={{ fontSize: 12 }} ellipsis>
-                {record.description}
-              </Text>
-            )}
-          </div>
+          <TaskTitleRow
+            ticketKey={record.ticketKey}
+            taskId={record.id}
+            workspaceId={workspaceId!}
+            projectId={projectId!}
+            title={title}
+            compact
+            description={record.description}
+          />
         </div>
       ),
     },
@@ -161,10 +168,10 @@ export default function ProjectTasksPage() {
       render: (priority: TaskPriority) => <TaskPriorityTag priority={priority} />,
     },
     {
-      title: "Assignees",
-      key: "assignees",
-      width: 100,
-      render: (_, record) => <TaskAssigneeAvatars assignees={record.assignees} />,
+      title: "Assignee",
+      key: "assignee",
+      width: 80,
+      render: (_, record) => <TaskAssigneeAvatar assignee={record.assignee} />,
     },
     {
       title: "Due",
@@ -203,7 +210,8 @@ export default function ProjectTasksPage() {
             {project.name}
           </Title>
           <Text style={{ color: "#6b7280" }}>
-            {workspace.name} · {tasks?.items.length ?? 0} task{(tasks?.items.length ?? 0) !== 1 ? "s" : ""}
+            {project.keyPrefix} · {workspace.name} · {tasks?.items.length ?? 0} task
+            {(tasks?.items.length ?? 0) !== 1 ? "s" : ""}
             {hasActiveFilters ? " (filtered)" : ""}
           </Text>
         </div>
@@ -250,6 +258,7 @@ export default function ProjectTasksPage() {
           </div>
         ) : (
           <KanbanBoard
+            workspaceId={workspaceId!}
             tasks={tasks?.items ?? []}
             boardColumns={boardColumns ?? []}
             columnsLoading={columnsLoading}

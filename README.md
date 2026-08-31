@@ -2,6 +2,11 @@
 
 Production-grade SaaS team task management platform inspired by Jira, Linear, and Asana.
 
+**Full documentation:**
+- [English — full project & Node.js learning guide](./docs/DOCUMENTATION.en.md)
+- [Русский — полная документация и инструменты Node.js](./docs/DOCUMENTATION.ru.md)
+- [WebRTC deployment (TURN/STUN)](./docs/WEBRTC-DEPLOYMENT.md)
+
 **Implementation roadmap:** see [ROADMAP.md](./ROADMAP.md) for feature status, build order, and step-by-step checklist.
 
 ## Stack
@@ -28,7 +33,7 @@ docker compose up -d
 ```
 
 This starts:
-- **PostgreSQL** on `localhost:5432` (user: `taskflow_user`, password: `taskflow_password`, db: `taskflow`)
+- **PostgreSQL** on `localhost:5433` (user: `taskflow_user`, password: `taskflow_password`, db: `taskflow`)
 - **Redis** on `localhost:6379`
 
 ### 2. Configure backend
@@ -42,7 +47,7 @@ Key values (already set for local dev):
 ```env
 PORT=5001
 CLIENT_URL=http://localhost:3001
-DATABASE_URL=postgresql://taskflow_user:taskflow_password@localhost:5432/taskflow?schema=public
+DATABASE_URL=postgresql://taskflow_user:taskflow_password@localhost:5433/taskflow?schema=public
 ```
 
 Run migrations:
@@ -96,7 +101,7 @@ docker compose down
 | Field | Value |
 |---|---|
 | Host | `127.0.0.1` |
-| Port | `5432` |
+| Port | `5433` |
 | Database | `taskflow` |
 | Username | `taskflow_user` |
 | Password | `taskflow_password` |

@@ -1,7 +1,7 @@
 import type { Project } from "@prisma/client";
 import { parsePagination } from "@common/utils/pagination.util";
 import { buildPaginationMeta } from "@common/utils/api-response.util";
-import { ForbiddenError, NotFoundError } from "@common/errors";
+import { BadRequestError, ForbiddenError, NotFoundError } from "@common/errors";
 import * as workspaceRepository from "@modules/workspaces/workspace.repository";
 import * as projectRepository from "./project.repository";
 import type {
@@ -18,6 +18,7 @@ function toProjectDto(project: Project & { _count?: { tasks: number } }): Projec
     id: project.id,
     workspaceId: project.workspaceId,
     name: project.name,
+    keyPrefix: project.keyPrefix,
     description: project.description,
     color: project.color,
     isArchived: project.isArchived,
@@ -47,9 +48,18 @@ export async function createProject(
   const membership = await assertMembership(workspaceId, userId);
   assertCanMutate(membership.role);
 
+  const existingPrefix = await projectRepository.findProjectKeyPrefixInWorkspace(
+    workspaceId,
+    dto.keyPrefix,
+  );
+  if (existingPrefix) {
+    throw new BadRequestError(`Key prefix "${dto.keyPrefix}" is already used in this workspace`);
+  }
+
   const project = await projectRepository.createProject({
     workspaceId,
     name: dto.name,
+    keyPrefix: dto.keyPrefix,
     description: dto.description,
     color: dto.color ?? "#6366f1",
     userId,
@@ -104,6 +114,17 @@ export async function updateProject(
 
   const existing = await projectRepository.findProjectById(workspaceId, projectId);
   if (!existing) throw new NotFoundError("Project not found");
+
+  if (dto.keyPrefix && dto.keyPrefix !== existing.keyPrefix) {
+    const conflicting = await projectRepository.findProjectKeyPrefixInWorkspace(
+      workspaceId,
+      dto.keyPrefix,
+      projectId,
+    );
+    if (conflicting) {
+      throw new BadRequestError(`Key prefix "${dto.keyPrefix}" is already used in this workspace`);
+    }
+  }
 
   const project = await projectRepository.updateProject(workspaceId, projectId, dto, userId);
   return toProjectDto(project);

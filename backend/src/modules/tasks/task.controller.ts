@@ -3,7 +3,6 @@ import { asyncHandler } from "@common/utils/async-handler.util";
 import { sendCreated, sendNoContent, sendSuccess } from "@common/utils/api-response.util";
 import * as taskService from "./task.service";
 import type {
-  AddAssigneeDto,
   CreateTaskDto,
   ListTasksQuery,
   UpdateTaskDto,
@@ -76,22 +75,4 @@ export const move = asyncHandler(async (req: Request, res: Response): Promise<vo
     req.body as MoveTaskDto,
   );
   sendSuccess(res, { task }, "Task moved successfully");
-});
-
-export const addAssignee = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const task = await taskService.addAssignee(
-    req.params["taskId"]!,
-    req.user!.sub,
-    req.body as AddAssigneeDto,
-  );
-  sendSuccess(res, { task }, "Assignee added successfully");
-});
-
-export const removeAssignee = asyncHandler(async (req: Request, res: Response): Promise<void> => {
-  const task = await taskService.removeAssignee(
-    req.params["taskId"]!,
-    req.user!.sub,
-    req.params["userId"]!,
-  );
-  sendSuccess(res, { task }, "Assignee removed successfully");
 });

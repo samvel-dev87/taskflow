@@ -14,7 +14,12 @@ export async function processDueDateReminderScan(): Promise<void> {
   for (const task of tasks) {
     if (!task.dueDate) continue;
 
-    const recipientIds = [...new Set([task.createdById, ...task.assigneeIds])];
+    const recipientIds = [
+      ...new Set([
+        task.createdById,
+        ...(task.assigneeId ? [task.assigneeId] : []),
+      ]),
+    ];
     const key = dueDateKey(task.dueDate);
 
     for (const userId of recipientIds) {

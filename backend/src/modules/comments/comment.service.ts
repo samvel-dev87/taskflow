@@ -95,7 +95,10 @@ export async function createComment(
   const context = await taskRepository.findTaskNotificationContext(taskId);
   if (context) {
     const actor = await authRepository.findUserById(userId);
-    const recipientIds = [...context.assigneeIds, context.createdById];
+    const recipientIds = [
+      context.createdById,
+      ...(context.assigneeId ? [context.assigneeId] : []),
+    ];
 
     await notificationService.notifyTaskCommented({
       recipientIds,

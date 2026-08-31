@@ -1,5 +1,6 @@
 import type { Prisma, Role, TaskCategory, TaskPriority } from "@prisma/client";
 import { prisma } from "@config/database";
+import { parseTicketKeySearch } from "@common/utils/ticket-key.util";
 
 const userSelect = {
   id: true,
@@ -18,15 +19,33 @@ const columnSelect = {
 } as const;
 
 export const taskInclude = {
+  project: { select: { keyPrefix: true } },
   createdBy: { select: userSelect },
   column: { select: columnSelect },
-  assignees: {
-    include: { user: { select: userSelect } },
-    orderBy: { assignedAt: "asc" as const },
+  assignee: { select: userSelect },
+  parentTask: { select: { id: true, title: true } },
+  _count: { select: { subtasks: true } },
+} satisfies Prisma.TaskInclude;
+
+export const taskDetailInclude = {
+  project: { select: { keyPrefix: true } },
+  createdBy: { select: userSelect },
+  column: { select: columnSelect },
+  assignee: { select: userSelect },
+  parentTask: { select: { id: true, title: true } },
+  subtasks: {
+    where: { deletedAt: null },
+    orderBy: { position: "asc" as const },
+    include: {
+      column: { select: columnSelect },
+      assignee: { select: userSelect },
+    },
   },
+  _count: { select: { subtasks: true } },
 } satisfies Prisma.TaskInclude;
 
 export type TaskWithRelations = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
+export type TaskDetailWithRelations = Prisma.TaskGetPayload<{ include: typeof taskDetailInclude }>;
 
 export interface CreateTaskData {
   projectId: string;
@@ -38,7 +57,8 @@ export interface CreateTaskData {
   category?: TaskCategory;
   dueDate?: Date | null;
   position: number;
-  assigneeIds?: string[];
+  assigneeId?: string;
+  parentTaskId?: string;
   workspaceId: string;
 }
 
@@ -51,6 +71,8 @@ export interface UpdateTaskData {
   dueDate?: Date | null;
   position?: number;
   isArchived?: boolean;
+  assigneeId?: string | null;
+  parentTaskId?: string | null;
 }
 
 export interface ListTasksFilters {
@@ -60,6 +82,7 @@ export interface ListTasksFilters {
   category?: TaskCategory;
   assigneeId?: string;
   includeArchived?: boolean;
+  rootOnly?: boolean;
 }
 
 export async function findProjectContext(
@@ -86,9 +109,17 @@ export async function getMaxPosition(projectId: string, columnId?: string): Prom
 
 export async function createTask(data: CreateTaskData): Promise<TaskWithRelations> {
   return prisma.$transaction(async (tx) => {
+    const updatedProject = await tx.project.update({
+      where: { id: data.projectId },
+      data: { nextTicketNumber: { increment: 1 } },
+      select: { nextTicketNumber: true },
+    });
+    const ticketNumber = updatedProject.nextTicketNumber - 1;
+
     const task = await tx.task.create({
       data: {
         projectId: data.projectId,
+        ticketNumber,
         createdById: data.createdById,
         title: data.title,
         description: data.description,
@@ -97,9 +128,8 @@ export async function createTask(data: CreateTaskData): Promise<TaskWithRelation
         category: data.category ?? "TASK",
         dueDate: data.dueDate,
         position: data.position,
-        assignees: data.assigneeIds?.length
-          ? { create: data.assigneeIds.map((userId) => ({ userId })) }
-          : undefined,
+        assigneeId: data.assigneeId,
+        parentTaskId: data.parentTaskId,
       },
       include: taskInclude,
     });
@@ -113,7 +143,11 @@ export async function createTask(data: CreateTaskData): Promise<TaskWithRelation
         action: "TASK_CREATED",
         entity: "task",
         entityId: task.id,
-        metadata: { title: task.title, columnId: task.columnId },
+        metadata: {
+          title: task.title,
+          columnId: task.columnId,
+          parentTaskId: task.parentTaskId,
+        },
       },
     });
 
@@ -127,21 +161,23 @@ export async function findTasksByProject(
   limit: number,
   filters: ListTasksFilters,
 ): Promise<{ items: TaskWithRelations[]; total: number }> {
+  const ticketSearch = filters.search ? parseTicketKeySearch(filters.search) : null;
+
   const where: Prisma.TaskWhereInput = {
     projectId,
     deletedAt: null,
     ...(filters.includeArchived ? {} : { isArchived: false }),
+    ...(filters.rootOnly !== false ? { parentTaskId: null } : {}),
     ...(filters.columnId ? { columnId: filters.columnId } : {}),
     ...(filters.priority ? { priority: filters.priority } : {}),
     ...(filters.category ? { category: filters.category } : {}),
-    ...(filters.assigneeId
-      ? { assignees: { some: { userId: filters.assigneeId } } }
-      : {}),
+    ...(filters.assigneeId ? { assigneeId: filters.assigneeId } : {}),
     ...(filters.search
       ? {
           OR: [
             { title: { contains: filters.search, mode: "insensitive" } },
             { description: { contains: filters.search, mode: "insensitive" } },
+            ...(ticketSearch ? [{ ticketNumber: ticketSearch.ticketNumber }] : []),
           ],
         }
       : {}),
@@ -162,14 +198,14 @@ export async function findTasksByProject(
 }
 
 export async function findTaskById(taskId: string): Promise<
-  | (TaskWithRelations & { project: { id: string; workspaceId: string } })
+  | (TaskDetailWithRelations & { project: { id: string; workspaceId: string } })
   | null
 > {
   return prisma.task.findFirst({
     where: { id: taskId, deletedAt: null },
     include: {
-      ...taskInclude,
-      project: { select: { id: true, workspaceId: true } },
+      ...taskDetailInclude,
+      project: { select: { id: true, workspaceId: true, keyPrefix: true } },
     },
   });
 }
@@ -182,6 +218,34 @@ export async function findTaskInProject(
     where: { id: taskId, projectId, deletedAt: null },
     include: taskInclude,
   });
+}
+
+export async function findParentTask(
+  projectId: string,
+  parentTaskId: string,
+): Promise<{ id: string; columnId: string; parentTaskId: string | null } | null> {
+  return prisma.task.findFirst({
+    where: { id: parentTaskId, projectId, deletedAt: null },
+    select: { id: true, columnId: true, parentTaskId: true },
+  });
+}
+
+export async function wouldCreateParentCycle(
+  taskId: string,
+  newParentTaskId: string,
+): Promise<boolean> {
+  let currentId: string | null = newParentTaskId;
+
+  while (currentId) {
+    if (currentId === taskId) return true;
+    const ancestor: { parentTaskId: string | null } | null = await prisma.task.findUnique({
+      where: { id: currentId },
+      select: { parentTaskId: true },
+    });
+    currentId = ancestor?.parentTaskId ?? null;
+  }
+
+  return false;
 }
 
 export async function updateTask(
@@ -237,66 +301,6 @@ export async function softDeleteTask(
   });
 }
 
-export async function addAssignee(
-  taskId: string,
-  userId: string,
-  context: { actorId: string; workspaceId: string; projectId: string },
-): Promise<TaskWithRelations> {
-  return prisma.$transaction(async (tx) => {
-    await tx.taskAssignee.create({
-      data: { taskId, userId },
-    });
-
-    await tx.activityLog.create({
-      data: {
-        userId: context.actorId,
-        workspaceId: context.workspaceId,
-        projectId: context.projectId,
-        taskId,
-        action: "TASK_ASSIGNEE_ADDED",
-        entity: "task_assignee",
-        entityId: taskId,
-        metadata: { userId },
-      },
-    });
-
-    return tx.task.findUniqueOrThrow({
-      where: { id: taskId },
-      include: taskInclude,
-    });
-  });
-}
-
-export async function removeAssignee(
-  taskId: string,
-  userId: string,
-  context: { actorId: string; workspaceId: string; projectId: string },
-): Promise<TaskWithRelations> {
-  return prisma.$transaction(async (tx) => {
-    await tx.taskAssignee.delete({
-      where: { taskId_userId: { taskId, userId } },
-    });
-
-    await tx.activityLog.create({
-      data: {
-        userId: context.actorId,
-        workspaceId: context.workspaceId,
-        projectId: context.projectId,
-        taskId,
-        action: "TASK_ASSIGNEE_REMOVED",
-        entity: "task_assignee",
-        entityId: taskId,
-        metadata: { userId },
-      },
-    });
-
-    return tx.task.findUniqueOrThrow({
-      where: { id: taskId },
-      include: taskInclude,
-    });
-  });
-}
-
 export async function isWorkspaceMember(workspaceId: string, userId: string): Promise<Role | null> {
   const member = await prisma.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId } },
@@ -311,7 +315,7 @@ export async function findTaskNotificationContext(taskId: string): Promise<{
   createdById: string;
   projectId: string;
   workspaceId: string;
-  assigneeIds: string[];
+  assigneeId: string | null;
 } | null> {
   const task = await prisma.task.findFirst({
     where: { id: taskId, deletedAt: null },
@@ -320,8 +324,8 @@ export async function findTaskNotificationContext(taskId: string): Promise<{
       title: true,
       createdById: true,
       projectId: true,
+      assigneeId: true,
       project: { select: { workspaceId: true } },
-      assignees: { select: { userId: true } },
     },
   });
 
@@ -333,7 +337,7 @@ export async function findTaskNotificationContext(taskId: string): Promise<{
     createdById: task.createdById,
     projectId: task.projectId,
     workspaceId: task.project.workspaceId,
-    assigneeIds: task.assignees.map((a) => a.userId),
+    assigneeId: task.assigneeId,
   };
 }
 
@@ -345,7 +349,7 @@ export async function findTasksDueSoon(): Promise<
     createdById: string;
     projectId: string;
     workspaceId: string;
-    assigneeIds: string[];
+    assigneeId: string | null;
   }>
 > {
   const start = new Date();
@@ -366,9 +370,9 @@ export async function findTasksDueSoon(): Promise<
       title: true,
       dueDate: true,
       createdById: true,
+      assigneeId: true,
       projectId: true,
       project: { select: { workspaceId: true } },
-      assignees: { select: { userId: true } },
     },
   });
 
@@ -379,21 +383,15 @@ export async function findTasksDueSoon(): Promise<
     createdById: task.createdById,
     projectId: task.projectId,
     workspaceId: task.project.workspaceId,
-    assigneeIds: task.assignees.map((a) => a.userId),
+    assigneeId: task.assigneeId,
   }));
-}
-
-export async function assigneeExists(taskId: string, userId: string): Promise<boolean> {
-  const assignee = await prisma.taskAssignee.findUnique({
-    where: { taskId_userId: { taskId, userId } },
-  });
-  return !!assignee;
 }
 
 export async function findTasksInColumn(
   projectId: string,
   columnId: string,
   excludeTaskId?: string,
+  rootOnly = true,
 ): Promise<{ id: string; position: number }[]> {
   return prisma.task.findMany({
     where: {
@@ -401,6 +399,7 @@ export async function findTasksInColumn(
       columnId,
       deletedAt: null,
       isArchived: false,
+      ...(rootOnly ? { parentTaskId: null } : {}),
       ...(excludeTaskId ? { id: { not: excludeTaskId } } : {}),
     },
     orderBy: { position: "asc" },

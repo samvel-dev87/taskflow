@@ -5,6 +5,7 @@ import { createDefaultColumnsForProject } from "@modules/board-columns/board-col
 export interface CreateProjectData {
   workspaceId: string;
   name: string;
+  keyPrefix: string;
   description?: string;
   color?: string;
   userId: string;
@@ -12,6 +13,7 @@ export interface CreateProjectData {
 
 export interface UpdateProjectData {
   name?: string;
+  keyPrefix?: string;
   description?: string | null;
   color?: string | null;
   isArchived?: boolean;
@@ -23,6 +25,7 @@ export async function createProject(data: CreateProjectData): Promise<Project & 
       data: {
         workspaceId: data.workspaceId,
         name: data.name,
+        keyPrefix: data.keyPrefix,
         description: data.description,
         color: data.color,
       },
@@ -80,6 +83,22 @@ export async function findProjectsByWorkspace(
   ]);
 
   return { items, total };
+}
+
+export async function findProjectKeyPrefixInWorkspace(
+  workspaceId: string,
+  keyPrefix: string,
+  excludeProjectId?: string,
+): Promise<{ id: string } | null> {
+  return prisma.project.findFirst({
+    where: {
+      workspaceId,
+      keyPrefix,
+      deletedAt: null,
+      ...(excludeProjectId ? { id: { not: excludeProjectId } } : {}),
+    },
+    select: { id: true },
+  });
 }
 
 export async function findProjectById(

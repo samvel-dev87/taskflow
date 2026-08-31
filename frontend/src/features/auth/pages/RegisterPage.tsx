@@ -7,10 +7,9 @@ import { useAuth } from "@hooks/useAuth";
 import { usePendingInvitationsByEmail } from "@features/invitations/hooks/useInvitations";
 import type { RegisterPayload } from "../types/auth.types";
 import { extractApiError } from "@/lib/error.util";
+import { GOOGLE_AUTH_ENABLED, GOOGLE_AUTH_URL } from "../constants";
 
 const { Text } = Typography;
-
-const GOOGLE_AUTH_URL = `${import.meta.env["VITE_API_URL"] ?? "/api/v1"}/auth/google`;
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -148,24 +147,28 @@ export default function RegisterPage() {
         </Form.Item>
       </Form>
 
-      <Divider style={{ color: "#9ca3af", fontSize: 13 }}>or continue with</Divider>
+      {GOOGLE_AUTH_ENABLED && (
+        <>
+          <Divider style={{ color: "#9ca3af", fontSize: 13 }}>or continue with</Divider>
 
-      <Button
-        block
-        size="large"
-        icon={
-          <img
-            src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-            alt="Google"
-            width={18}
-            height={18}
-          />
-        }
-        href={GOOGLE_AUTH_URL}
-        style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 500 }}
-      >
-        Sign up with Google
-      </Button>
+          <Button
+            block
+            size="large"
+            icon={
+              <img
+                src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
+                alt="Google"
+                width={18}
+                height={18}
+              />
+            }
+            href={GOOGLE_AUTH_URL}
+            style={{ height: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 500 }}
+          >
+            Sign up with Google
+          </Button>
+        </>
+      )}
 
       <Text
         style={{ display: "block", textAlign: "center", marginTop: 24, color: "#6b7280", fontSize: 14 }}

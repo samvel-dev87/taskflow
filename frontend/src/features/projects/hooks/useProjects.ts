@@ -38,8 +38,12 @@ export function useUpdateProject(workspaceId: string) {
   return useMutation({
     mutationFn: ({ projectId, ...payload }: UpdateProjectPayload & { projectId: string }) =>
       projectApi.update(workspaceId, projectId, payload),
-    onSuccess: () => {
+    onSuccess: (updatedProject) => {
       queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] });
+      queryClient.invalidateQueries({
+        queryKey: ["workspaces", workspaceId, "projects", updatedProject.id],
+      });
+      queryClient.invalidateQueries({ queryKey: ["tasks", workspaceId, updatedProject.id] });
     },
   });
 }

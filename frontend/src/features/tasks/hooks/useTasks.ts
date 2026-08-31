@@ -45,7 +45,8 @@ export function useTasks(
 ) {
   return useQuery({
     queryKey: ["tasks", workspaceId, projectId, params],
-    queryFn: () => taskApi.list(workspaceId!, projectId!, { limit: 50, ...params }),
+    queryFn: () =>
+      taskApi.list(workspaceId!, projectId!, { limit: 50, rootOnly: true, ...params }),
     enabled: !!workspaceId && !!projectId,
   });
 }
@@ -63,8 +64,12 @@ export function useCreateTask(workspaceId: string, projectId: string) {
 
   return useMutation({
     mutationFn: (payload: CreateTaskPayload) => taskApi.create(workspaceId, projectId, payload),
-    onSuccess: () => {
+    onSuccess: (createdTask) => {
       queryClient.invalidateQueries({ queryKey: ["tasks", workspaceId, projectId] });
+      queryClient.invalidateQueries({ queryKey: ["tasks", createdTask.id] });
+      if (createdTask.parentTaskId) {
+        queryClient.invalidateQueries({ queryKey: ["tasks", createdTask.parentTaskId] });
+      }
       queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] });
     },
   });
@@ -76,9 +81,9 @@ export function useUpdateTask(workspaceId: string, projectId: string) {
   return useMutation({
     mutationFn: ({ taskId, ...payload }: UpdateTaskPayload & { taskId: string }) =>
       taskApi.update(taskId, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] });
+    onSuccess: (updatedTask) => {
+      patchTaskInProjectCache(queryClient, workspaceId, projectId, updatedTask);
+      queryClient.invalidateQueries({ queryKey: ["tasks", updatedTask.id] });
     },
   });
 }
@@ -120,26 +125,4 @@ export function useMoveTask(workspaceId: string, projectId: string) {
       patchTaskInProjectCache(queryClient, workspaceId, projectId, updatedTask);
     },
   });
-}
-
-export function useTaskAssignees(workspaceId: string, projectId: string) {
-  const queryClient = useQueryClient();
-
-  const addAssignee = useMutation({
-    mutationFn: ({ taskId, userId }: { taskId: string; userId: string }) =>
-      taskApi.addAssignee(taskId, userId),
-    onSuccess: (updatedTask) => {
-      patchTaskInProjectCache(queryClient, workspaceId, projectId, updatedTask);
-    },
-  });
-
-  const removeAssignee = useMutation({
-    mutationFn: ({ taskId, userId }: { taskId: string; userId: string }) =>
-      taskApi.removeAssignee(taskId, userId),
-    onSuccess: (updatedTask) => {
-      patchTaskInProjectCache(queryClient, workspaceId, projectId, updatedTask);
-    },
-  });
-
-  return { addAssignee, removeAssignee };
 }

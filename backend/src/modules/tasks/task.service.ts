@@ -3,7 +3,6 @@ import { parsePagination } from "@common/utils/pagination.util";
 import { buildPaginationMeta } from "@common/utils/api-response.util";
 import {
   BadRequestError,
-  ConflictError,
   ForbiddenError,
   NotFoundError,
 } from "@common/errors";
@@ -19,24 +18,53 @@ import {
 } from "@sockets/task.socket";
 import * as taskRepository from "./task.repository";
 import type {
-  AddAssigneeDto,
   CreateTaskDto,
   ListTasksQuery,
+  SubtaskDto,
   TaskDto,
   UpdateTaskDto,
   MoveTaskDto,
   UpdateTaskColumnDto,
   UpdateTaskPositionDto,
 } from "./task.types";
-import type { TaskWithRelations } from "./task.repository";
+import type {
+  TaskDetailWithRelations,
+  TaskWithRelations,
+} from "./task.repository";
+import { formatTicketKey } from "@common/utils/ticket-key.util";
 
 const WRITE_ROLES: Role[] = ["OWNER", "ADMIN", "MEMBER"];
 
-function toTaskDto(task: TaskWithRelations): TaskDto {
+function toSubtaskDto(
+  subtask: TaskDetailWithRelations["subtasks"][number],
+  keyPrefix: string,
+): SubtaskDto {
   return {
+    id: subtask.id,
+    ticketNumber: subtask.ticketNumber,
+    ticketKey: formatTicketKey(keyPrefix, subtask.ticketNumber),
+    title: subtask.title,
+    columnId: subtask.columnId,
+    column: subtask.column,
+    priority: subtask.priority,
+    category: subtask.category,
+    dueDate: subtask.dueDate,
+    isArchived: subtask.isArchived,
+    assigneeId: subtask.assigneeId,
+    assignee: subtask.assignee,
+  };
+}
+
+function toTaskDto(task: TaskWithRelations | TaskDetailWithRelations, includeSubtasks = false): TaskDto {
+  const keyPrefix = task.project.keyPrefix;
+  const dto: TaskDto = {
     id: task.id,
     projectId: task.projectId,
+    ticketNumber: task.ticketNumber,
+    ticketKey: formatTicketKey(keyPrefix, task.ticketNumber),
     createdById: task.createdById,
+    parentTaskId: task.parentTaskId,
+    parentTask: task.parentTask,
     title: task.title,
     description: task.description,
     columnId: task.columnId,
@@ -49,13 +77,16 @@ function toTaskDto(task: TaskWithRelations): TaskDto {
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
     createdBy: task.createdBy,
-    assignees: task.assignees.map((a) => ({
-      id: a.id,
-      userId: a.userId,
-      assignedAt: a.assignedAt,
-      user: a.user,
-    })),
+    assigneeId: task.assigneeId,
+    assignee: task.assignee,
+    subtaskCount: task._count.subtasks,
   };
+
+  if (includeSubtasks && "subtasks" in task) {
+    dto.subtasks = task.subtasks.map((subtask) => toSubtaskDto(subtask, keyPrefix));
+  }
+
+  return dto;
 }
 
 function assertCanWrite(role: Role): void {
@@ -79,7 +110,7 @@ async function assertProjectAccess(
 }
 
 async function assertTaskAccess(taskId: string, userId: string): Promise<{
-  task: TaskWithRelations & { project: { id: string; workspaceId: string } };
+  task: TaskDetailWithRelations & { project: { id: string; workspaceId: string } };
   role: Role;
 }> {
   const task = await taskRepository.findTaskById(taskId);
@@ -91,18 +122,33 @@ async function assertTaskAccess(taskId: string, userId: string): Promise<{
   return { task, role: membership.role };
 }
 
-async function validateAssignees(
+async function validateAssignee(
   workspaceId: string,
-  assigneeIds: string[] | undefined,
+  assigneeId: string | null | undefined,
 ): Promise<void> {
-  if (!assigneeIds?.length) return;
+  if (!assigneeId) return;
 
-  for (const assigneeId of assigneeIds) {
-    const member = await workspaceRepository.findMembership(workspaceId, assigneeId);
-    if (!member) {
-      throw new BadRequestError("All assignees must be members of the workspace");
-    }
+  const member = await workspaceRepository.findMembership(workspaceId, assigneeId);
+  if (!member) {
+    throw new BadRequestError("Assignee must be a member of the workspace");
   }
+}
+
+async function validateParentTask(
+  projectId: string,
+  parentTaskId: string | undefined,
+  taskId?: string,
+): Promise<{ columnId: string } | null> {
+  if (!parentTaskId) return null;
+
+  const parent = await taskRepository.findParentTask(projectId, parentTaskId);
+  if (!parent) throw new BadRequestError("Parent task not found in this project");
+
+  if (taskId && (await taskRepository.wouldCreateParentCycle(taskId, parentTaskId))) {
+    throw new BadRequestError("Invalid parent task — would create a cycle");
+  }
+
+  return { columnId: parent.columnId };
 }
 
 async function resolveColumnId(projectId: string, columnId?: string): Promise<string> {
@@ -123,6 +169,15 @@ function parseDueDate(value?: string | null): Date | null | undefined {
   return new Date(value);
 }
 
+function taskRecipientIds(context: {
+  createdById: string;
+  assigneeId: string | null;
+}): string[] {
+  const ids = [context.createdById];
+  if (context.assigneeId) ids.push(context.assigneeId);
+  return ids;
+}
+
 export async function createTask(
   workspaceId: string,
   projectId: string,
@@ -132,9 +187,10 @@ export async function createTask(
   const role = await assertProjectAccess(workspaceId, projectId, userId);
   assertCanWrite(role);
 
-  await validateAssignees(workspaceId, dto.assigneeIds);
+  await validateAssignee(workspaceId, dto.assigneeId);
+  const parent = await validateParentTask(projectId, dto.parentTaskId);
 
-  const columnId = await resolveColumnId(projectId, dto.columnId);
+  const columnId = await resolveColumnId(projectId, dto.columnId ?? parent?.columnId);
   const maxPosition = await taskRepository.getMaxPosition(projectId, columnId);
 
   const task = await taskRepository.createTask({
@@ -147,27 +203,24 @@ export async function createTask(
     category: dto.category,
     dueDate: parseDueDate(dto.dueDate) ?? null,
     position: maxPosition + 1000,
-    assigneeIds: dto.assigneeIds,
+    assigneeId: dto.assigneeId,
+    parentTaskId: dto.parentTaskId,
     workspaceId,
   });
 
   const actor = await authRepository.findUserById(userId);
   const actorName = actor?.name ?? "Someone";
 
-  if (dto.assigneeIds?.length) {
-    await Promise.all(
-      dto.assigneeIds.map((assigneeId) =>
-        notificationService.notifyTaskAssigned({
-          assigneeId,
-          actorId: userId,
-          actorName,
-          taskId: task.id,
-          taskTitle: task.title,
-          workspaceId,
-          projectId,
-        }),
-      ),
-    );
+  if (dto.assigneeId && dto.assigneeId !== userId) {
+    await notificationService.notifyTaskAssigned({
+      assigneeId: dto.assigneeId,
+      actorId: userId,
+      actorName,
+      taskId: task.id,
+      taskTitle: task.title,
+      workspaceId,
+      projectId,
+    });
   }
 
   broadcastTaskCreated({
@@ -196,17 +249,18 @@ export async function listTasks(
     category: query.category,
     assigneeId: query.assigneeId,
     includeArchived: query.includeArchived,
+    rootOnly: query.rootOnly,
   });
 
   return {
-    items: items.map(toTaskDto),
+    items: items.map((task) => toTaskDto(task)),
     meta: buildPaginationMeta(total, page, limit),
   };
 }
 
 export async function getTask(taskId: string, userId: string): Promise<TaskDto> {
   const { task } = await assertTaskAccess(taskId, userId);
-  return toTaskDto(task);
+  return toTaskDto(task, true);
 }
 
 export async function updateTask(
@@ -217,10 +271,20 @@ export async function updateTask(
   const { task, role } = await assertTaskAccess(taskId, userId);
   assertCanWrite(role);
 
+  await validateAssignee(task.project.workspaceId, dto.assigneeId ?? undefined);
+
+  if (dto.parentTaskId) {
+    await validateParentTask(task.projectId, dto.parentTaskId, taskId);
+  } else if (dto.parentTaskId === null && task.subtasks.length > 0) {
+    throw new BadRequestError("Cannot remove parent while task has subtasks");
+  }
+
   let columnId: string | undefined;
   if (dto.columnId) {
     columnId = await resolveColumnId(task.projectId, dto.columnId);
   }
+
+  const previousAssigneeId = task.assigneeId;
 
   const updated = await taskRepository.updateTask(
     taskId,
@@ -232,6 +296,8 @@ export async function updateTask(
       category: dto.category,
       dueDate: parseDueDate(dto.dueDate),
       isArchived: dto.isArchived,
+      assigneeId: dto.assigneeId,
+      parentTaskId: dto.parentTaskId,
     },
     {
       userId,
@@ -239,6 +305,19 @@ export async function updateTask(
       projectId: task.projectId,
     },
   );
+
+  if (dto.assigneeId && dto.assigneeId !== previousAssigneeId && dto.assigneeId !== userId) {
+    const actor = await authRepository.findUserById(userId);
+    await notificationService.notifyTaskAssigned({
+      assigneeId: dto.assigneeId,
+      actorId: userId,
+      actorName: actor?.name ?? "Someone",
+      taskId: task.id,
+      taskTitle: task.title,
+      workspaceId: task.project.workspaceId,
+      projectId: task.projectId,
+    });
+  }
 
   broadcastTaskUpdated({
     workspaceId: task.project.workspaceId,
@@ -360,7 +439,7 @@ async function notifyTaskColumnChange(
   ]);
 
   await notificationService.notifyTaskMoved({
-    recipientIds: [...context.assigneeIds, context.createdById],
+    recipientIds: taskRecipientIds(context),
     actorId,
     actorName: actor?.name ?? "Someone",
     taskId: context.taskId,
@@ -380,11 +459,13 @@ export async function moveTask(
   assertCanWrite(role);
 
   const columnId = await resolveColumnId(task.projectId, dto.columnId);
+  const rootOnly = task.parentTaskId === null;
 
   const columnTasks = await taskRepository.findTasksInColumn(
     task.projectId,
     columnId,
     taskId,
+    rootOnly,
   );
 
   const index = Math.min(Math.max(0, dto.index), columnTasks.length);
@@ -444,74 +525,6 @@ export async function moveTask(
   });
 
   await notifyTaskColumnChange(taskId, userId, previousColumnId, updated.columnId, task.projectId);
-
-  return toTaskDto(updated);
-}
-
-export async function addAssignee(
-  taskId: string,
-  userId: string,
-  dto: AddAssigneeDto,
-): Promise<TaskDto> {
-  const { task, role } = await assertTaskAccess(taskId, userId);
-  assertCanWrite(role);
-
-  const member = await workspaceRepository.findMembership(task.project.workspaceId, dto.userId);
-  if (!member) throw new BadRequestError("Assignee must be a workspace member");
-
-  const exists = await taskRepository.assigneeExists(taskId, dto.userId);
-  if (exists) throw new ConflictError("User is already assigned to this task");
-
-  const updated = await taskRepository.addAssignee(taskId, dto.userId, {
-    actorId: userId,
-    workspaceId: task.project.workspaceId,
-    projectId: task.projectId,
-  });
-
-  const actor = await authRepository.findUserById(userId);
-  await notificationService.notifyTaskAssigned({
-    assigneeId: dto.userId,
-    actorId: userId,
-    actorName: actor?.name ?? "Someone",
-    taskId: task.id,
-    taskTitle: task.title,
-    workspaceId: task.project.workspaceId,
-    projectId: task.projectId,
-  });
-
-  broadcastTaskUpdated({
-    workspaceId: task.project.workspaceId,
-    projectId: task.projectId,
-    taskId,
-    actorId: userId,
-  });
-
-  return toTaskDto(updated);
-}
-
-export async function removeAssignee(
-  taskId: string,
-  actorId: string,
-  targetUserId: string,
-): Promise<TaskDto> {
-  const { task, role } = await assertTaskAccess(taskId, actorId);
-  assertCanWrite(role);
-
-  const exists = await taskRepository.assigneeExists(taskId, targetUserId);
-  if (!exists) throw new NotFoundError("Assignee not found on this task");
-
-  const updated = await taskRepository.removeAssignee(taskId, targetUserId, {
-    actorId,
-    workspaceId: task.project.workspaceId,
-    projectId: task.projectId,
-  });
-
-  broadcastTaskUpdated({
-    workspaceId: task.project.workspaceId,
-    projectId: task.projectId,
-    taskId,
-    actorId,
-  });
 
   return toTaskDto(updated);
 }

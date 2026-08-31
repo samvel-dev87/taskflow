@@ -1,6 +1,6 @@
 import { Card, Tag, Typography } from "antd";
-import { TeamOutlined, SettingOutlined, FolderOutlined } from "@ant-design/icons";
-import { Link } from "react-router-dom";
+import { TeamOutlined, SettingOutlined } from "@ant-design/icons";
+import { Link, useNavigate } from "react-router-dom";
 import type { Workspace } from "../types/workspace.types";
 
 const { Text, Title, Paragraph } = Typography;
@@ -17,10 +17,14 @@ interface WorkspaceCardProps {
 }
 
 export default function WorkspaceCard({ workspace }: WorkspaceCardProps) {
+  const navigate = useNavigate();
+  const projectsPath = `/workspaces/${workspace.id}/projects`;
+
   return (
     <Card
       hoverable
-      style={{ borderRadius: 12, border: "1px solid #e5e7eb", height: "100%" }}
+      onClick={() => navigate(projectsPath)}
+      style={{ borderRadius: 12, border: "1px solid #e5e7eb", height: "100%", cursor: "pointer" }}
       styles={{ body: { padding: 20 } }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
@@ -74,14 +78,13 @@ export default function WorkspaceCard({ workspace }: WorkspaceCardProps) {
         <Text style={{ fontSize: 13, color: "#6b7280" }}>
           <TeamOutlined /> {workspace.memberCount ?? 1} member{(workspace.memberCount ?? 1) !== 1 ? "s" : ""}
         </Text>
-        <div style={{ display: "flex", gap: 12 }}>
-          <Link to={`/workspaces/${workspace.id}/projects`} style={{ fontSize: 13, color: "#6366f1" }}>
-            <FolderOutlined /> Projects
-          </Link>
-          <Link to={`/workspaces/${workspace.id}/settings`} style={{ fontSize: 13, color: "#6366f1" }}>
-            <SettingOutlined /> Settings
-          </Link>
-        </div>
+        <Link
+          to={`/workspaces/${workspace.id}/settings`}
+          style={{ fontSize: 13, color: "#6366f1" }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <SettingOutlined /> Settings
+        </Link>
       </div>
     </Card>
   );

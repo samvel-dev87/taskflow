@@ -1,6 +1,14 @@
 import { z } from "zod";
 
 const hexColorRegex = /^#([0-9A-Fa-f]{6})$/;
+const keyPrefixRegex = /^[A-Za-z]{2}$/;
+
+const keyPrefixField = z
+  .string({ required_error: "Key prefix is required" })
+  .trim()
+  .length(2, "Key prefix must be exactly 2 letters")
+  .regex(keyPrefixRegex, "Key prefix must be exactly 2 letters (e.g. RE)")
+  .transform((value) => value.toUpperCase());
 
 export const createProjectSchema = z.object({
   name: z
@@ -8,6 +16,7 @@ export const createProjectSchema = z.object({
     .trim()
     .min(2, "Name must be at least 2 characters")
     .max(80, "Name must not exceed 80 characters"),
+  keyPrefix: keyPrefixField,
   description: z
     .string()
     .trim()
@@ -26,6 +35,7 @@ export const updateProjectSchema = z.object({
     .min(2, "Name must be at least 2 characters")
     .max(80, "Name must not exceed 80 characters")
     .optional(),
+  keyPrefix: keyPrefixField.optional(),
   description: z
     .string()
     .trim()

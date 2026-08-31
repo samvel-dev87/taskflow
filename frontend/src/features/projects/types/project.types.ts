@@ -2,6 +2,7 @@ export interface Project {
   id: string;
   workspaceId: string;
   name: string;
+  keyPrefix: string;
   description: string | null;
   color: string | null;
   isArchived: boolean;
@@ -12,12 +13,14 @@ export interface Project {
 
 export interface CreateProjectPayload {
   name: string;
+  keyPrefix: string;
   description?: string;
   color?: string;
 }
 
 export interface UpdateProjectPayload {
   name?: string;
+  keyPrefix?: string;
   description?: string | null;
   color?: string | null;
   isArchived?: boolean;

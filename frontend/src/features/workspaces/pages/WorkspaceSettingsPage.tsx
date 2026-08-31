@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -27,6 +27,7 @@ const { Title, Text } = Typography;
 
 export default function WorkspaceSettingsPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { isMobile } = useBreakpoint();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -47,6 +48,7 @@ export default function WorkspaceSettingsPage() {
 
   const canEdit = workspace?.currentUserRole === "OWNER" || workspace?.currentUserRole === "ADMIN";
   const isOwner = workspace?.currentUserRole === "OWNER";
+  const activeTab = searchParams.get("tab") === "members" ? "members" : "general";
 
   useEffect(() => {
     if (workspace) {
@@ -115,6 +117,14 @@ export default function WorkspaceSettingsPage() {
 
       <Tabs
         style={{ marginTop: 24 }}
+        activeKey={activeTab}
+        onChange={(key) => {
+          if (key === "general") {
+            setSearchParams({}, { replace: true });
+          } else {
+            setSearchParams({ tab: key }, { replace: true });
+          }
+        }}
         items={[
           {
             key: "general",

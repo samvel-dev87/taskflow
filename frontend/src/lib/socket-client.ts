@@ -23,6 +23,7 @@ export const SOCKET_EVENTS = {
   CHAT_READ: "chat:read",
   CALL_INVITE: "call:invite",
   CALL_ANSWER: "call:answer",
+  CALL_CONNECTED: "call:connected",
   CALL_ICE_CANDIDATE: "call:ice-candidate",
   CALL_END: "call:end",
   CALL_REJECT: "call:reject",
@@ -77,6 +78,13 @@ export interface CallAnswerPayload {
   conversationId: string;
   callId: string;
   answer: RTCSessionDescriptionInit;
+  answeredAt?: number;
+}
+
+export interface CallConnectedPayload {
+  conversationId: string;
+  callId: string;
+  answeredAt: number;
 }
 
 export interface CallIceCandidatePayload {

@@ -15,11 +15,12 @@ import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { Spin, Typography } from "antd";
 import type { BoardColumn } from "@features/board-columns/types/board-column.types";
 import KanbanColumn from "./KanbanColumn";
-import TaskDueDateBadge from "./TaskDueDateBadge";
 import TaskPriorityIcon from "./TaskPriorityIcon";
 import TaskCategoryTag from "./TaskCategoryTag";
-import TaskAssigneeAvatars from "./TaskAssigneeAvatars";
+import TaskAssigneeAvatar from "./TaskAssigneeAvatar";
+import TaskTicketKey from "./TaskTicketKey";
 import type { Task } from "../types/task.types";
+import { getCategoryConfig } from "../utils/category.utils";
 
 const { Text } = Typography;
 
@@ -64,6 +65,7 @@ function findContainer(
 interface KanbanBoardProps {
   tasks: Task[];
   boardColumns: BoardColumn[];
+  workspaceId: string;
   columnsLoading?: boolean;
   canWrite: boolean;
   onTaskClick: (task: Task) => void;
@@ -73,6 +75,7 @@ interface KanbanBoardProps {
 export default function KanbanBoard({
   tasks,
   boardColumns,
+  workspaceId,
   columnsLoading,
   canWrite,
   onTaskClick,
@@ -253,6 +256,7 @@ export default function KanbanBoard({
             key={column.id}
             column={column}
             tasks={columns[column.id] ?? []}
+            workspaceId={workspaceId}
             onTaskClick={onTaskClick}
             canWrite={canWrite}
           />
@@ -272,22 +276,56 @@ export default function KanbanBoard({
               cursor: "grabbing",
             }}
           >
-            <div style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "flex-start" }}>
+            <Text
+              strong
+              style={{
+                fontSize: 13,
+                lineHeight: 1.45,
+                color: "#111827",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+                marginBottom: 8,
+              }}
+            >
+              {activeTask.title}
+            </Text>
+            <div style={{ marginBottom: 8 }}>
               <TaskPriorityIcon priority={activeTask.priority} />
-              <Text strong style={{ fontSize: 13, flex: 1 }}>
-                {activeTask.title}
-              </Text>
             </div>
             <div style={{ marginBottom: 8 }}>
               <TaskCategoryTag category={activeTask.category} compact />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              {activeTask.dueDate ? (
-                <TaskDueDateBadge dueDate={activeTask.dueDate} compact />
-              ) : (
-                <span />
-              )}
-              <TaskAssigneeAvatars assignees={activeTask.assignees} max={2} />
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                paddingTop: 8,
+                borderTop: "1px solid #f3f4f6",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span
+                  style={{
+                    color: getCategoryConfig(activeTask.category).color,
+                    fontSize: 13,
+                    display: "flex",
+                  }}
+                >
+                  {getCategoryConfig(activeTask.category).icon}
+                </span>
+                <TaskTicketKey
+                  ticketKey={activeTask.ticketKey}
+                  taskId={activeTask.id}
+                  workspaceId={workspaceId}
+                  projectId={activeTask.projectId}
+                  compact
+                  variant="card"
+                />
+              </div>
+              <TaskAssigneeAvatar assignee={activeTask.assignee} />
             </div>
           </div>
         ) : null}

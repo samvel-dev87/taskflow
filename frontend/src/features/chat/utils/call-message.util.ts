@@ -33,7 +33,7 @@ export function isMissedCallForViewer(message: ChatMessage, viewerId: string): b
 }
 
 export function getCallDurationLabel(message: ChatMessage): string | null {
-  if (message.callOutcome !== "COMPLETED" || !message.callDurationSeconds) return null;
+  if (message.callOutcome !== "COMPLETED" || message.callDurationSeconds == null) return null;
   return formatCallDuration(message.callDurationSeconds);
 }
 

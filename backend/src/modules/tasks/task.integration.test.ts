@@ -60,7 +60,7 @@ describe("Tasks API", () => {
     const projectRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Sprint 1" })
+      .send({ name: "Sprint 1", keyPrefix: "SP" })
       .expect(201);
     projectId = projectRes.body.data.project.id;
 
@@ -76,7 +76,6 @@ describe("Tasks API", () => {
   afterAll(async () => {
     if (workspaceId) {
       await prisma.activityLog.deleteMany({ where: { workspaceId } });
-      await prisma.taskAssignee.deleteMany({ where: { task: { projectId } } });
       await prisma.task.deleteMany({ where: { projectId } });
       await prisma.projectBoardColumn.deleteMany({ where: { projectId } });
       await prisma.project.deleteMany({ where: { workspaceId } });
@@ -103,14 +102,17 @@ describe("Tasks API", () => {
         priority: TaskPriority.HIGH,
         columnId: todoColumnId,
         category: TaskCategory.BUG,
-        assigneeIds: [ownerUserId],
+        assigneeId: ownerUserId,
       })
       .expect(201);
 
     expect(res.body.data.task.title).toBe("Design login page");
     expect(res.body.data.task.category).toBe(TaskCategory.BUG);
     expect(res.body.data.task.columnId).toBe(todoColumnId);
-    expect(res.body.data.task.assignees.length).toBe(1);
+    expect(res.body.data.task.assigneeId).toBe(ownerUserId);
+    expect(res.body.data.task.assignee?.id).toBe(ownerUserId);
+    expect(res.body.data.task.ticketNumber).toBe(1);
+    expect(res.body.data.task.ticketKey).toBe("SP-1");
     taskId = res.body.data.task.id;
   });
 
@@ -244,6 +246,65 @@ describe("Tasks API", () => {
       .set("Cookie", viewerCookies)
       .send({ columnId: todoColumnId, index: 0 })
       .expect(403);
+  });
+
+  it("creates a subtask under a parent task", async () => {
+    const res = await request(app)
+      .post(`${WORKSPACES}/${workspaceId}/projects/${projectId}/tasks`)
+      .set("Cookie", ownerCookies)
+      .send({
+        title: "Subtask A",
+        parentTaskId: taskId,
+        assigneeId: ownerUserId,
+      })
+      .expect(201);
+
+    expect(res.body.data.task.parentTaskId).toBe(taskId);
+    expect(res.body.data.task.assigneeId).toBe(ownerUserId);
+  });
+
+  it("excludes subtasks from root task list by default", async () => {
+    const res = await request(app)
+      .get(`${WORKSPACES}/${workspaceId}/projects/${projectId}/tasks`)
+      .set("Cookie", ownerCookies)
+      .expect(200);
+
+    const titles = res.body.data.items.map((t: { title: string }) => t.title);
+    expect(titles).not.toContain("Subtask A");
+  });
+
+  it("returns subtasks when fetching parent task by id", async () => {
+    const res = await request(app)
+      .get(`${TASKS}/${taskId}`)
+      .set("Cookie", ownerCookies)
+      .expect(200);
+
+    expect(res.body.data.task.subtaskCount).toBeGreaterThanOrEqual(1);
+    expect(res.body.data.task.subtasks?.some((s: { title: string }) => s.title === "Subtask A")).toBe(
+      true,
+    );
+  });
+
+  it("searches tasks by ticket key", async () => {
+    const res = await request(app)
+      .get(`${WORKSPACES}/${workspaceId}/projects/${projectId}/tasks`)
+      .set("Cookie", ownerCookies)
+      .query({ search: "SP-1" })
+      .expect(200);
+
+    expect(res.body.data.items).toHaveLength(1);
+    expect(res.body.data.items[0].ticketKey).toBe("SP-1");
+  });
+
+  it("updates task assignee", async () => {
+    const res = await request(app)
+      .patch(`${TASKS}/${taskId}`)
+      .set("Cookie", ownerCookies)
+      .send({ assigneeId: null })
+      .expect(200);
+
+    expect(res.body.data.task.assigneeId).toBeNull();
+    expect(res.body.data.task.assignee).toBeNull();
   });
 
   it("soft deletes a task", async () => {

@@ -67,6 +67,17 @@ export async function countMembers(workspaceIds: string[]): Promise<number> {
   });
 }
 
+const taskListSelect = {
+  id: true,
+  title: true,
+  ticketNumber: true,
+  priority: true,
+  dueDate: true,
+  updatedAt: true,
+  column: { select: { name: true, color: true, isDone: true } },
+  project: { select: { id: true, name: true, workspaceId: true, keyPrefix: true } },
+} as const;
+
 export async function findRecentTasks(workspaceIds: string[], limit: number) {
   if (workspaceIds.length === 0) return [];
 
@@ -74,13 +85,60 @@ export async function findRecentTasks(workspaceIds: string[], limit: number) {
     where: taskScope(workspaceIds),
     orderBy: { updatedAt: "desc" },
     take: limit,
+    select: taskListSelect,
+  });
+}
+
+export async function findCompletedTasks(workspaceIds: string[], limit: number) {
+  if (workspaceIds.length === 0) return [];
+
+  return prisma.task.findMany({
+    where: { ...taskScope(workspaceIds), column: { isDone: true } },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+    select: taskListSelect,
+  });
+}
+
+export async function findInProgressTasks(workspaceIds: string[], limit: number) {
+  if (workspaceIds.length === 0) return [];
+
+  return prisma.task.findMany({
+    where: { ...taskScope(workspaceIds), column: { isDone: false } },
+    orderBy: { updatedAt: "desc" },
+    take: limit,
+    select: taskListSelect,
+  });
+}
+
+export async function findOverdueTasks(workspaceIds: string[], limit: number) {
+  if (workspaceIds.length === 0) return [];
+
+  const now = new Date();
+
+  return prisma.task.findMany({
+    where: {
+      ...taskScope(workspaceIds),
+      column: { isDone: false },
+      dueDate: { lt: now },
+    },
+    orderBy: { dueDate: "asc" },
+    take: limit,
+    select: taskListSelect,
+  });
+}
+
+export async function findWorkspaceMembersList(workspaceIds: string[]) {
+  if (workspaceIds.length === 0) return [];
+
+  return prisma.workspaceMember.findMany({
+    where: { workspaceId: { in: workspaceIds } },
+    orderBy: [{ workspaceId: "asc" }, { joinedAt: "asc" }],
     select: {
       id: true,
-      title: true,
-      priority: true,
-      updatedAt: true,
-      column: { select: { name: true, color: true, isDone: true } },
-      project: { select: { id: true, name: true, workspaceId: true } },
+      role: true,
+      joinedAt: true,
+      user: { select: { id: true, name: true, email: true, avatarUrl: true } },
     },
   });
 }
@@ -95,7 +153,14 @@ export async function findRecentActivity(workspaceIds: string[], limit: number) 
     include: {
       user: { select: userSelect },
       project: { select: { id: true, name: true } },
-      task: { select: { id: true, title: true } },
+      task: {
+        select: {
+          id: true,
+          title: true,
+          ticketNumber: true,
+          project: { select: { keyPrefix: true } },
+        },
+      },
     },
   });
 }

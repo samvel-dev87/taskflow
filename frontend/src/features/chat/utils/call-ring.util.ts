@@ -2,6 +2,8 @@
 export const CALL_RING_AUDIO_PATH = "/sounds/incoming-call.mp3";
 
 let ringAudio: HTMLAudioElement | null = null;
+/** Bumped on start/stop so late play() resolutions don't restart audio after stop. */
+let ringSession = 0;
 
 function getRingAudio(): HTMLAudioElement {
   if (!ringAudio) {
@@ -13,15 +15,23 @@ function getRingAudio(): HTMLAudioElement {
 }
 
 export function startCallRing(): void {
-  stopCallRing();
+  ringSession += 1;
+  const session = ringSession;
   const audio = getRingAudio();
+  audio.pause();
   audio.currentTime = 0;
-  void audio.play().catch(() => {
+  void audio.play().then(() => {
+    if (session !== ringSession) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+  }).catch(() => {
     // Blocked until the user interacts with the page (see unlockCallRing).
   });
 }
 
 export function stopCallRing(): void {
+  ringSession += 1;
   if (!ringAudio) return;
   ringAudio.pause();
   ringAudio.currentTime = 0;

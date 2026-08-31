@@ -16,6 +16,7 @@ import {
   messagesPageRoom,
   userRoom,
   type CallAnswerPayload,
+  type CallConnectedPayload,
   type CallEndPayload,
   type CallIceCandidatePayload,
   type CallInvitePayload,
@@ -158,7 +159,31 @@ export function registerChatSocketHandlers(socket: Socket): void {
   socket.on(SOCKET_EVENTS.CALL_ANSWER, (payload: CallAnswerPayload) => {
     if (typeof payload?.conversationId !== "string") return;
     if (typeof payload?.callId === "string") markCallAnswered(payload.callId);
-    void relayCallToParticipants(socket, payload.conversationId, SOCKET_EVENTS.CALL_ANSWER, payload);
+
+    const session = getCallSession(payload.callId);
+    const answeredAt = session?.answeredAt;
+    const io = getSocketServer();
+
+    if (answeredAt && io) {
+      const connectedPayload: CallConnectedPayload = {
+        conversationId: payload.conversationId,
+        callId: payload.callId,
+        answeredAt,
+      };
+      io.to(chatRoom(payload.conversationId)).emit(SOCKET_EVENTS.CALL_CONNECTED, connectedPayload);
+      socket.emit(SOCKET_EVENTS.CALL_CONNECTED, connectedPayload);
+      void relayCallToParticipants(
+        socket,
+        payload.conversationId,
+        SOCKET_EVENTS.CALL_CONNECTED,
+        connectedPayload,
+      );
+    }
+
+    void relayCallToParticipants(socket, payload.conversationId, SOCKET_EVENTS.CALL_ANSWER, {
+      ...payload,
+      ...(answeredAt ? { answeredAt } : {}),
+    });
   });
 
   socket.on(SOCKET_EVENTS.CALL_ICE_CANDIDATE, (payload: CallIceCandidatePayload) => {

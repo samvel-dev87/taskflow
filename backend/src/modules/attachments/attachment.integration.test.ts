@@ -58,7 +58,7 @@ describe("Attachments API", () => {
     const projectRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Attachments Project" })
+      .send({ name: "Attachments Project", keyPrefix: "AT" })
       .expect(201);
     projectId = projectRes.body.data.project.id;
 

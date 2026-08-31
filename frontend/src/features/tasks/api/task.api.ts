@@ -23,6 +23,7 @@ export const taskApi = {
       category?: TaskCategory;
       assigneeId?: string;
       includeArchived?: boolean;
+      rootOnly?: boolean;
     },
   ): Promise<PaginatedTasks> {
     return apiClient
@@ -67,18 +68,6 @@ export const taskApi = {
   move(taskId: string, payload: MoveTaskPayload): Promise<Task> {
     return apiClient
       .patch<ApiSuccessResponse<{ task: Task }>>(`/tasks/${taskId}/move`, payload)
-      .then((r) => r.data.data.task);
-  },
-
-  addAssignee(taskId: string, userId: string): Promise<Task> {
-    return apiClient
-      .post<ApiSuccessResponse<{ task: Task }>>(`/tasks/${taskId}/assignees`, { userId })
-      .then((r) => r.data.data.task);
-  },
-
-  removeAssignee(taskId: string, userId: string): Promise<Task> {
-    return apiClient
-      .delete<ApiSuccessResponse<{ task: Task }>>(`/tasks/${taskId}/assignees/${userId}`)
       .then((r) => r.data.data.task);
   },
 };

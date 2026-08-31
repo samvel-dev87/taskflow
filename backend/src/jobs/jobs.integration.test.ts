@@ -35,6 +35,7 @@ describe("Due date reminder jobs", () => {
     const project = await prisma.project.create({
       data: {
         name: "Due Reminder Project",
+        keyPrefix: "DR",
         workspaceId,
       },
     });
@@ -59,6 +60,7 @@ describe("Due date reminder jobs", () => {
       data: {
         title: "Due tomorrow task",
         projectId,
+        ticketNumber: 1,
         createdById: userId,
         columnId,
         dueDate: tomorrow,

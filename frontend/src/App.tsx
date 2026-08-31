@@ -19,6 +19,7 @@ import WorkspacesPage from "@features/workspaces/pages/WorkspacesPage";
 import WorkspaceSettingsPage from "@features/workspaces/pages/WorkspaceSettingsPage";
 import ProjectsPage from "@features/projects/pages/ProjectsPage";
 import ProjectTasksPage from "@features/tasks/pages/ProjectTasksPage";
+import TaskDetailPage from "@features/tasks/pages/TaskDetailPage";
 import NotificationsPage from "@features/notifications/pages/NotificationsPage";
 import ProfilePage from "@features/users/pages/ProfilePage";
 import FriendsPage from "@features/friends/pages/FriendsPage";
@@ -136,6 +137,10 @@ export default function App() {
                   <Route
                     path="/workspaces/:workspaceId/projects/:projectId/tasks"
                     element={<ProjectTasksPage />}
+                  />
+                  <Route
+                    path="/workspaces/:workspaceId/projects/:projectId/tasks/:taskId"
+                    element={<TaskDetailPage />}
                   />
                   <Route path="/workspaces/:workspaceId/settings" element={<WorkspaceSettingsPage />} />
                 </Route>

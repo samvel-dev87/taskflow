@@ -11,17 +11,34 @@ export interface TaskUser {
   avatarUrl: string | null;
 }
 
-export interface TaskAssignee {
+export interface TaskParent {
   id: string;
-  userId: string;
-  assignedAt: string;
-  user: TaskUser;
+  title: string;
+}
+
+export interface Subtask {
+  id: string;
+  ticketNumber: number;
+  ticketKey: string;
+  title: string;
+  columnId: string;
+  column: BoardColumn;
+  priority: TaskPriority;
+  category: TaskCategory;
+  dueDate: string | null;
+  isArchived: boolean;
+  assigneeId: string | null;
+  assignee: TaskUser | null;
 }
 
 export interface Task {
   id: string;
   projectId: string;
+  ticketNumber: number;
+  ticketKey: string;
   createdById: string;
+  parentTaskId: string | null;
+  parentTask: TaskParent | null;
   title: string;
   description: string | null;
   columnId: string;
@@ -34,7 +51,10 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   createdBy: TaskUser;
-  assignees: TaskAssignee[];
+  assigneeId: string | null;
+  assignee: TaskUser | null;
+  subtaskCount: number;
+  subtasks?: Subtask[];
 }
 
 export interface CreateTaskPayload {
@@ -44,7 +64,8 @@ export interface CreateTaskPayload {
   priority?: TaskPriority;
   category?: TaskCategory;
   dueDate?: string;
-  assigneeIds?: string[];
+  assigneeId?: string;
+  parentTaskId?: string;
 }
 
 export interface UpdateTaskPayload {
@@ -55,6 +76,7 @@ export interface UpdateTaskPayload {
   category?: TaskCategory;
   dueDate?: string | null;
   isArchived?: boolean;
+  assigneeId?: string | null;
 }
 
 export interface MoveTaskPayload {

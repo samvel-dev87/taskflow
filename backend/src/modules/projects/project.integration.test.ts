@@ -71,10 +71,11 @@ describe("Projects API", () => {
     const res = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Mobile App", description: "iOS and Android", color: "#6366f1" })
+      .send({ name: "Mobile App", keyPrefix: "MO", description: "iOS and Android", color: "#6366f1" })
       .expect(201);
 
     expect(res.body.data.project.name).toBe("Mobile App");
+    expect(res.body.data.project.keyPrefix).toBe("MO");
     expect(res.body.data.project.color).toBe("#6366f1");
     projectId = res.body.data.project.id;
   });
@@ -108,11 +109,29 @@ describe("Projects API", () => {
     expect(res.body.data.project.name).toBe("Mobile Platform");
   });
 
+  it("updates project key prefix", async () => {
+    const res = await request(app)
+      .patch(`${WORKSPACES}/${workspaceId}/projects/${projectId}`)
+      .set("Cookie", ownerCookies)
+      .send({ keyPrefix: "MP" })
+      .expect(200);
+
+    expect(res.body.data.project.keyPrefix).toBe("MP");
+  });
+
+  it("rejects duplicate key prefix in workspace", async () => {
+    await request(app)
+      .post(`${WORKSPACES}/${workspaceId}/projects`)
+      .set("Cookie", ownerCookies)
+      .send({ name: "Another App", keyPrefix: "MO" })
+      .expect(400);
+  });
+
   it("rejects project creation from MEMBER", async () => {
     await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", memberCookies)
-      .send({ name: "Blocked Project" })
+      .send({ name: "Blocked Project", keyPrefix: "BP" })
       .expect(403);
   });
 

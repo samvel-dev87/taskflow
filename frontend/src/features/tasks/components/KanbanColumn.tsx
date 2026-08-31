@@ -20,6 +20,7 @@ function hexToRgba(hex: string, alpha: number): string {
 interface KanbanColumnProps {
   column: BoardColumn;
   tasks: Task[];
+  workspaceId: string;
   onTaskClick: (task: Task) => void;
   canWrite: boolean;
 }
@@ -27,6 +28,7 @@ interface KanbanColumnProps {
 export default function KanbanColumn({
   column,
   tasks,
+  workspaceId,
   onTaskClick,
   canWrite,
 }: KanbanColumnProps) {
@@ -106,6 +108,7 @@ export default function KanbanColumn({
             <KanbanCard
               key={task.id}
               task={task}
+              workspaceId={workspaceId}
               onClick={() => onTaskClick(task)}
               disabled={!canWrite}
             />

@@ -8,8 +8,10 @@ interface ResizableSidebarProps {
   minWidth?: number;
   maxWidth?: number;
   storageKey?: string;
-  /** On mobile, show sidebar OR main content instead of split view */
+  /** On mobile, show full sidebar list (no chat panel) */
   showSidebar?: boolean;
+  /** On mobile, show narrow avatar rail beside the chat panel */
+  showCompactRail?: boolean;
 }
 
 export default function ResizableSidebar({
@@ -20,6 +22,7 @@ export default function ResizableSidebar({
   maxWidth = 480,
   storageKey = "chat-sidebar-width",
   showSidebar = true,
+  showCompactRail = false,
 }: ResizableSidebarProps) {
   const { isMobile } = useBreakpoint();
   const [width, setWidth] = useState(() => {
@@ -29,6 +32,11 @@ export default function ResizableSidebar({
     return Number.isFinite(parsed) ? Math.min(maxWidth, Math.max(minWidth, parsed)) : defaultWidth;
   });
   const resizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+
+  useEffect(() => {
+    if (isMobile) return;
+    setWidth((current) => Math.min(maxWidth, Math.max(minWidth, current)));
+  }, [minWidth, maxWidth, isMobile]);
 
   useEffect(() => {
     if (isMobile) return;
@@ -59,56 +67,43 @@ export default function ResizableSidebar({
   }, []);
 
   if (isMobile) {
+    if (showSidebar) {
+      return (
+        <div className="chat-layout">
+          <div className="chat-main-panel">{sidebar}</div>
+        </div>
+      );
+    }
+
     return (
-      <div style={{ display: "flex", height: "100%", minHeight: 0, overflow: "hidden", flex: 1 }}>
-        {showSidebar ? (
-          <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            {sidebar}
-          </div>
-        ) : (
-          <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            {children}
-          </div>
+      <div className="chat-mobile-split">
+        {showCompactRail && (
+          <div className="chat-sidebar-panel messages-sidebar--compact-rail">{sidebar}</div>
         )}
+        <div className="chat-main-panel">{children}</div>
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", height: "100%", minHeight: 0, overflow: "hidden" }}>
-      <div style={{ width, flexShrink: 0, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div className="chat-layout">
+      <div className="chat-sidebar-panel chat-sidebar-panel--resizable" style={{ width }}>
         {sidebar}
       </div>
       <div
+        className="chat-resize-handle"
         onPointerDown={onResizeStart}
         onPointerMove={onResizeMove}
         onPointerUp={onResizeEnd}
         onPointerCancel={onResizeEnd}
-        style={{
-          width: 6,
-          flexShrink: 0,
-          cursor: "col-resize",
-          background: "transparent",
-          position: "relative",
-          touchAction: "none",
-        }}
+        role="separator"
+        aria-orientation="vertical"
         aria-label="Resize conversation list"
-      >
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: "50%",
-            width: 1,
-            transform: "translateX(-50%)",
-            background: "#e5e7eb",
-          }}
-        />
-      </div>
-      <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        {children}
-      </div>
+        aria-valuemin={minWidth}
+        aria-valuemax={maxWidth}
+        aria-valuenow={width}
+      />
+      <div className="chat-main-panel">{children}</div>
     </div>
   );
 }

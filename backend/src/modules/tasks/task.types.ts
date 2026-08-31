@@ -7,11 +7,9 @@ export interface TaskUserDto {
   avatarUrl: string | null;
 }
 
-export interface TaskAssigneeDto {
+export interface TaskParentDto {
   id: string;
-  userId: string;
-  assignedAt: Date;
-  user: TaskUserDto;
+  title: string;
 }
 
 export interface BoardColumnDto {
@@ -23,10 +21,29 @@ export interface BoardColumnDto {
   isDone: boolean;
 }
 
+export interface SubtaskDto {
+  id: string;
+  ticketNumber: number;
+  ticketKey: string;
+  title: string;
+  columnId: string;
+  column: BoardColumnDto;
+  priority: TaskPriority;
+  category: TaskCategory;
+  dueDate: Date | null;
+  isArchived: boolean;
+  assigneeId: string | null;
+  assignee: TaskUserDto | null;
+}
+
 export interface TaskDto {
   id: string;
   projectId: string;
+  ticketNumber: number;
+  ticketKey: string;
   createdById: string;
+  parentTaskId: string | null;
+  parentTask: TaskParentDto | null;
   title: string;
   description: string | null;
   columnId: string;
@@ -39,7 +56,10 @@ export interface TaskDto {
   createdAt: Date;
   updatedAt: Date;
   createdBy: TaskUserDto;
-  assignees: TaskAssigneeDto[];
+  assigneeId: string | null;
+  assignee: TaskUserDto | null;
+  subtaskCount: number;
+  subtasks?: SubtaskDto[];
 }
 
 export interface CreateTaskDto {
@@ -49,7 +69,8 @@ export interface CreateTaskDto {
   priority?: TaskPriority;
   category?: TaskCategory;
   dueDate?: string;
-  assigneeIds?: string[];
+  assigneeId?: string;
+  parentTaskId?: string;
 }
 
 export interface UpdateTaskDto {
@@ -60,6 +81,8 @@ export interface UpdateTaskDto {
   category?: TaskCategory;
   dueDate?: string | null;
   isArchived?: boolean;
+  assigneeId?: string | null;
+  parentTaskId?: string | null;
 }
 
 export interface UpdateTaskColumnDto {
@@ -76,10 +99,6 @@ export interface MoveTaskDto {
   index: number;
 }
 
-export interface AddAssigneeDto {
-  userId: string;
-}
-
 export interface ListTasksQuery {
   page?: number;
   limit?: number;
@@ -89,4 +108,5 @@ export interface ListTasksQuery {
   category?: TaskCategory;
   assigneeId?: string;
   includeArchived?: boolean;
+  rootOnly?: boolean;
 }

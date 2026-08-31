@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Select, Spin } from "antd";
 import { useWorkspaces } from "../hooks/useWorkspaces";
 import { useWorkspaceContext } from "../context/WorkspaceContext";
@@ -7,19 +7,32 @@ export default function WorkspaceSwitcher() {
   const { data, isLoading } = useWorkspaces();
   const { activeWorkspaceId, activeWorkspace, setActiveWorkspace } = useWorkspaceContext();
 
+  const options = useMemo(
+    () =>
+      (data?.items ?? []).map((w) => ({
+        value: w.id,
+        label: w.name,
+      })),
+    [data?.items],
+  );
+
   useEffect(() => {
     if (!data?.items.length) return;
 
-    const stored = data.items.find((w) => w.id === activeWorkspaceId);
-    if (stored) {
-      if (activeWorkspace?.id !== stored.id) setActiveWorkspace(stored);
+    const match = activeWorkspaceId
+      ? data.items.find((w) => w.id === activeWorkspaceId)
+      : null;
+
+    if (match) {
+      if (activeWorkspace?.id !== match.id || activeWorkspace?.name !== match.name) {
+        setActiveWorkspace(match);
+      }
       return;
     }
 
-    if (!activeWorkspaceId) {
-      setActiveWorkspace(data.items[0] ?? null);
-    }
-  }, [data, activeWorkspaceId, activeWorkspace?.id, setActiveWorkspace]);
+    // Stale localStorage id or no selection — default to first workspace
+    setActiveWorkspace(data.items[0] ?? null);
+  }, [data, activeWorkspaceId, activeWorkspace?.id, activeWorkspace?.name, setActiveWorkspace]);
 
   if (isLoading) return <Spin size="small" />;
 
@@ -27,20 +40,24 @@ export default function WorkspaceSwitcher() {
     return null;
   }
 
+  const selectedValue =
+    activeWorkspace && options.some((option) => option.value === activeWorkspace.id)
+      ? { value: activeWorkspace.id, label: activeWorkspace.name }
+      : undefined;
+
   return (
     <Select
-      value={activeWorkspaceId ?? undefined}
-      onChange={(id) => {
-        const workspace = data.items.find((w) => w.id === id) ?? null;
+      labelInValue
+      value={selectedValue}
+      placeholder="Workspace"
+      onChange={(option) => {
+        const workspace = data.items.find((w) => w.id === option.value) ?? null;
         setActiveWorkspace(workspace);
       }}
       className="workspace-switcher-select"
       style={{ minWidth: 180, maxWidth: "100%" }}
       popupMatchSelectWidth={false}
-      options={data.items.map((w) => ({
-        value: w.id,
-        label: w.name,
-      }))}
+      options={options}
     />
   );
 }

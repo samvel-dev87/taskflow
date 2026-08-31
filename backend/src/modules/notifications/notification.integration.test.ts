@@ -58,14 +58,14 @@ describe("Notifications API", () => {
     const projectRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects`)
       .set("Cookie", ownerCookies)
-      .send({ name: "Notify Project" })
+      .send({ name: "Notify Project", keyPrefix: "NP" })
       .expect(201);
     projectId = projectRes.body.data.project.id;
 
     const taskRes = await request(app)
       .post(`${WORKSPACES}/${workspaceId}/projects/${projectId}/tasks`)
       .set("Cookie", ownerCookies)
-      .send({ title: "Notify Task", assigneeIds: [memberUserId] })
+      .send({ title: "Notify Task", assigneeId: memberUserId })
       .expect(201);
     taskId = taskRes.body.data.task.id;
   });
@@ -77,7 +77,6 @@ describe("Notifications API", () => {
         where: { user: { email: { in: [owner.email, member.email] } } },
       });
       await prisma.comment.deleteMany({ where: { task: { projectId } } });
-      await prisma.taskAssignee.deleteMany({ where: { task: { projectId } } });
       await prisma.task.deleteMany({ where: { projectId } });
       await prisma.project.deleteMany({ where: { workspaceId } });
       await prisma.workspaceMember.deleteMany({ where: { workspaceId } });

@@ -31,6 +31,7 @@ export default function EditProjectModal({ workspaceId, project, open, onClose }
       {
         projectId: project.id,
         name: values.name,
+        keyPrefix: values.keyPrefix?.toUpperCase(),
         description: values.description,
         color: values.colorPreset ?? values.color,
       },
@@ -52,6 +53,7 @@ export default function EditProjectModal({ workspaceId, project, open, onClose }
     if (project && open) {
       form.setFieldsValue({
         name: project.name,
+        keyPrefix: project.keyPrefix ?? "",
         description: project.description ?? "",
         colorPreset: project.color ?? "#6366f1",
       });
@@ -86,6 +88,27 @@ export default function EditProjectModal({ workspaceId, project, open, onClose }
       )}
 
       <Form form={form} layout="vertical" onFinish={handleSubmit} requiredMark={false}>
+        <Form.Item
+          name="keyPrefix"
+          label="Task key prefix"
+          extra="Exactly 2 letters. Task keys look like RE-1, RE-2."
+          rules={[
+            { required: true, message: "Prefix is required" },
+            {
+              pattern: /^[A-Za-z]{2}$/,
+              message: "Prefix must be exactly 2 letters (e.g. RE)",
+            },
+          ]}
+          normalize={(value: string) => value?.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2)}
+        >
+          <Input
+            placeholder="RE"
+            size="large"
+            maxLength={2}
+            style={{ width: 96, letterSpacing: "0.08em", fontWeight: 600 }}
+          />
+        </Form.Item>
+
         <Form.Item
           name="name"
           label="Project name"

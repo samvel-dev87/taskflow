@@ -13,6 +13,7 @@ import {
   connectSocket,
   SOCKET_EVENTS,
   type CallAnswerPayload,
+  type CallConnectedPayload,
   type CallEndPayload,
   type CallIceCandidatePayload,
   type CallInvitePayload,
@@ -64,6 +65,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
   const [isRemoteMuted, setIsRemoteMuted] = useState(false);
   const [isRemoteCameraOff, setIsRemoteCameraOff] = useState(false);
   const [isCallConnected, setIsCallConnected] = useState(false);
+  const [callAnsweredAt, setCallAnsweredAt] = useState<number | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const pendingOfferRef = useRef<RTCSessionDescriptionInit | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
@@ -113,6 +115,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     setIsRemoteMuted(false);
     setIsRemoteCameraOff(false);
     setIsCallConnected(false);
+    setCallAnsweredAt(null);
   }, [clearNoAnswerTimeout]);
 
   const getIceServers = useCallback((): RTCIceServer[] => {
@@ -174,11 +177,9 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
           for (const track of event.streams[0].getTracks()) {
             attachRemoteTrack(track);
           }
-          setIsCallConnected(true);
           return;
         }
         attachRemoteTrack(event.track);
-        setIsCallConnected(true);
       };
 
       pcRef.current = pc;
@@ -186,6 +187,13 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     },
     [attachRemoteTrack, getIceServers],
   );
+
+  const markCallConnected = useCallback((callId: string, answeredAt: number): void => {
+    const call = activeCallRef.current;
+    if (!call || call.callId !== callId) return;
+    setCallAnsweredAt(answeredAt);
+    setIsCallConnected(true);
+  }, []);
 
   const joinCallRoom = useCallback((conversationId: string): Promise<void> => {
     return new Promise((resolve) => {
@@ -266,6 +274,8 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     const call = activeCallRef.current;
     if (!call?.isIncoming || !pendingOfferRef.current) return;
 
+    stopCallRing();
+
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: true,
       video: call.callType === "video",
@@ -286,8 +296,6 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       answer,
     });
 
-    stopCallRing();
-    setIsCallConnected(true);
     setActiveCall((prev) => (prev ? { ...prev, isIncoming: false } : prev));
     pendingOfferRef.current = null;
   }, [createPeerConnection, flushPendingCandidates]);
@@ -295,6 +303,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
   const rejectCall = useCallback((): void => {
     const call = activeCallRef.current;
     if (!call) return;
+    stopCallRing();
     connectSocket().emit(SOCKET_EVENTS.CALL_REJECT, {
       conversationId: call.conversationId,
       callId: call.callId,
@@ -370,15 +379,22 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     };
 
     const onAnswer = async (payload: CallAnswerPayload): Promise<void> => {
+      stopCallRing();
       const call = activeCallRef.current;
       if (!pcRef.current || !call || payload.callId !== call.callId || call.isIncoming) return;
+      if (payload.answeredAt) {
+        markCallConnected(payload.callId, payload.answeredAt);
+      }
       try {
         await pcRef.current.setRemoteDescription(payload.answer);
         await flushPendingCandidates();
-        setIsCallConnected(true);
       } catch {
         cleanup();
       }
+    };
+
+    const onConnected = (payload: CallConnectedPayload): void => {
+      markCallConnected(payload.callId, payload.answeredAt);
     };
 
     const onIce = async (payload: CallIceCandidatePayload): Promise<void> => {
@@ -397,12 +413,18 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
 
     const onEnd = (payload: CallEndPayload): void => {
       const call = activeCallRef.current;
-      if (call && payload.callId === call.callId) cleanup();
+      if (call && payload.callId === call.callId) {
+        stopCallRing();
+        cleanup();
+      }
     };
 
     const onReject = (payload: CallEndPayload): void => {
       const call = activeCallRef.current;
-      if (call && payload.callId === call.callId) cleanup();
+      if (call && payload.callId === call.callId) {
+        stopCallRing();
+        cleanup();
+      }
     };
 
     const onMute = (payload: CallMutePayload): void => {
@@ -421,6 +443,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
 
     socket.on(SOCKET_EVENTS.CALL_INVITE, onInvite);
     socket.on(SOCKET_EVENTS.CALL_ANSWER, onAnswer);
+    socket.on(SOCKET_EVENTS.CALL_CONNECTED, onConnected);
     socket.on(SOCKET_EVENTS.CALL_ICE_CANDIDATE, onIce);
     socket.on(SOCKET_EVENTS.CALL_END, onEnd);
     socket.on(SOCKET_EVENTS.CALL_REJECT, onReject);
@@ -430,13 +453,14 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.off(SOCKET_EVENTS.CALL_INVITE, onInvite);
       socket.off(SOCKET_EVENTS.CALL_ANSWER, onAnswer);
+      socket.off(SOCKET_EVENTS.CALL_CONNECTED, onConnected);
       socket.off(SOCKET_EVENTS.CALL_ICE_CANDIDATE, onIce);
       socket.off(SOCKET_EVENTS.CALL_END, onEnd);
       socket.off(SOCKET_EVENTS.CALL_REJECT, onReject);
       socket.off(SOCKET_EVENTS.CALL_MUTE, onMute);
       socket.off(SOCKET_EVENTS.CALL_CAMERA, onCamera);
     };
-  }, [user, cleanup, flushPendingCandidates, joinCallRoom]);
+  }, [user, cleanup, flushPendingCandidates, joinCallRoom, markCallConnected]);
 
   useEffect(() => {
     clearNoAnswerTimeout();
@@ -495,7 +519,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       <CallOverlay
         activeCall={activeCall}
         isInCall={Boolean(activeCall && !activeCall.isIncoming)}
-        isCallConnected={isCallConnected}
+        callAnsweredAt={callAnsweredAt}
         localStream={localStream}
         remoteStream={remoteStream}
         isMuted={isMuted}

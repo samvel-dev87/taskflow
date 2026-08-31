@@ -22,6 +22,9 @@ export function getNotificationPath(notification: Notification): string | null {
     typeof metadata["workspaceId"] === "string" &&
     typeof metadata["projectId"] === "string"
   ) {
+    if (typeof metadata["taskId"] === "string") {
+      return `/workspaces/${metadata["workspaceId"]}/projects/${metadata["projectId"]}/tasks/${metadata["taskId"]}`;
+    }
     return `/workspaces/${metadata["workspaceId"]}/projects/${metadata["projectId"]}/tasks`;
   }
 
