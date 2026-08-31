@@ -1,0 +1,9 @@
+{
+  "name": "taskflow",
+  "private": true,
+  "description": "TaskFlow monorepo — use scripts/ for production deploy",
+  "scripts": {
+    "build:production": "bash scripts/build-production.sh",
+    "start:production": "bash scripts/start-production.sh"
+  }
+}

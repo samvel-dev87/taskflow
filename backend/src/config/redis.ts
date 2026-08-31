@@ -1,19 +1,19 @@
 import Redis from "ioredis";
-import { env } from "@config/env";
 import { logger } from "@common/logger";
+import { getRedisClientOptions, getRedisConstructorOptions } from "@config/redis-options";
 
-const redisOptions = {
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  db: env.REDIS_DB,
-  ...(env.REDIS_PASSWORD ? { password: env.REDIS_PASSWORD } : {}),
-  maxRetriesPerRequest: null,
-  enableReadyCheck: false,
-  lazyConnect: true,
-};
+const clientOptions = getRedisClientOptions();
+const constructorOptions = getRedisConstructorOptions();
 
-export const redis = new Redis(redisOptions);
-export const redisSubscriber = new Redis(redisOptions);
+export const redis =
+  typeof clientOptions === "string"
+    ? new Redis(clientOptions, constructorOptions)
+    : new Redis(clientOptions);
+
+export const redisSubscriber =
+  typeof clientOptions === "string"
+    ? new Redis(clientOptions, constructorOptions)
+    : new Redis(clientOptions);
 
 redis.on("connect", () => logger.info("Redis client connected"));
 redis.on("ready", () => logger.info("Redis client ready"));

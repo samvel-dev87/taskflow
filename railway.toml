@@ -1,0 +1,9 @@
+[build]
+builder = "nixpacks"
+buildCommand = "bash scripts/build-production.sh"
+
+[deploy]
+startCommand = "bash scripts/start-production.sh"
+healthcheckPath = "/api/v1/health"
+healthcheckTimeout = 120
+restartPolicyType = "on_failure"

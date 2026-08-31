@@ -1,0 +1,5 @@
+-- AlterEnum
+ALTER TYPE "NotificationType" ADD VALUE 'CHAT_MESSAGE';
+ALTER TYPE "NotificationType" ADD VALUE 'CALL_INCOMING';
+ALTER TYPE "NotificationType" ADD VALUE 'FRIEND_REQUEST';
+ALTER TYPE "NotificationType" ADD VALUE 'FRIEND_ACCEPTED';
