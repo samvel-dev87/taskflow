@@ -25,9 +25,10 @@ async function bootstrap(): Promise<void> {
 
   await startWorkers();
 
-  httpServer.listen(env.PORT, () => {
+  const host = "0.0.0.0";
+  httpServer.listen(env.PORT, host, () => {
     logger.info(
-      `🚀  TaskFlow API running on port ${env.PORT} [${env.NODE_ENV}]`,
+      `🚀  TaskFlow API running on http://${host}:${env.PORT} [${env.NODE_ENV}]`,
     );
     logger.info(`📋  Health check → ${env.API_PREFIX}/health`);
   });
@@ -72,4 +73,7 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+void bootstrap().catch((err: unknown) => {
+  logger.error({ err }, "Failed to start TaskFlow API");
+  process.exit(1);
+});

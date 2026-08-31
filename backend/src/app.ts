@@ -41,6 +41,9 @@ export function createApp(): express.Application {
 
   // ─── Rate limiting (production only) ─────────────────────────────────────────
   if (env.NODE_ENV === "production") {
+    const skipHealthChecks = (req: express.Request): boolean =>
+      req.path.startsWith(`${env.API_PREFIX}/health`);
+
     const authLimiter = rateLimit({
       windowMs: 15 * 60 * 1000,
       max: 20,
@@ -58,6 +61,7 @@ export function createApp(): express.Application {
       max: env.RATE_LIMIT_MAX_REQUESTS,
       standardHeaders: true,
       legacyHeaders: false,
+      skip: skipHealthChecks,
       message: {
         success: false,
         message: "Too many requests, please try again later",

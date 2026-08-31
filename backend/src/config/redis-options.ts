@@ -9,6 +9,7 @@ function baseRedisOptions(): RedisOptions {
     maxRetriesPerRequest: null,
     enableReadyCheck: false,
     lazyConnect: true,
+    connectTimeout: 10_000,
     ...(REDIS_URL?.startsWith("rediss://") ? { tls: {} } : {}),
   };
 }
