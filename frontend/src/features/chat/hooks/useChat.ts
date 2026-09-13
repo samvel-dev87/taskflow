@@ -102,10 +102,11 @@ export function useCreateConversation() {
   });
 }
 
-export function useRtcConfig() {
+export function useRtcConfig(enabled = true) {
   return useQuery({
     queryKey: ["chat", "rtc-config"],
     queryFn: () => chatApi.getRtcConfig(),
     staleTime: Infinity,
+    enabled,
   });
 }

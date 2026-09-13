@@ -24,6 +24,12 @@ TURN_CREDENTIAL=your-shared-secret
 
 The frontend fetches ICE servers from `GET /api/v1/chat/rtc-config`.
 
+A single Metered URL is expanded to UDP, TCP, and TLS relays automatically. You can also set comma-separated URLs:
+
+```env
+TURN_URL=turn:example.com:3478,turns:example.com:443
+```
+
 ### Quick coturn Docker example
 
 ```bash

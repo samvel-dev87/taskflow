@@ -21,9 +21,13 @@ import {
   type CallCameraPayload,
 } from "@/lib/socket-client";
 import { startCallRing, stopCallRing } from "../utils/call-ring.util";
+import { toSessionDescription, waitForIceGathering } from "../utils/ice-gathering.util";
 import { useRtcConfig } from "../hooks/useChat";
+import { chatApi } from "../api/chat.api";
 import CallOverlay from "../components/CallOverlay";
 import type { ActiveCall, CallType } from "../types/chat.types";
+
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: "stun:stun.l.google.com:19302" }];
 
 interface ChatCallContextValue {
   activeCall: ActiveCall | null;
@@ -56,7 +60,7 @@ function generateCallId(): string {
 
 export function ChatCallProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { data: rtcConfig } = useRtcConfig();
+  const { data: rtcConfig } = useRtcConfig(Boolean(user));
   const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -118,8 +122,14 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     setCallAnsweredAt(null);
   }, [clearNoAnswerTimeout]);
 
-  const getIceServers = useCallback((): RTCIceServer[] => {
-    return rtcConfig?.iceServers ?? [{ urls: "stun:stun.l.google.com:19302" }];
+  const resolveIceServers = useCallback(async (): Promise<RTCIceServer[]> => {
+    try {
+      const config = await chatApi.getRtcConfig();
+      if (config.iceServers?.length) return config.iceServers;
+    } catch {
+      // Use cached / fallback STUN if rtc-config is unavailable.
+    }
+    return rtcConfig?.iceServers?.length ? rtcConfig.iceServers : FALLBACK_ICE_SERVERS;
   }, [rtcConfig]);
 
   const flushPendingCandidates = useCallback(async (): Promise<void> => {
@@ -159,8 +169,11 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const createPeerConnection = useCallback(
-    (conversationId: string, callId: string): RTCPeerConnection => {
-      const pc = new RTCPeerConnection({ iceServers: getIceServers() });
+    async (conversationId: string, callId: string): Promise<RTCPeerConnection> => {
+      const pc = new RTCPeerConnection({
+        iceServers: await resolveIceServers(),
+        iceCandidatePoolSize: 10,
+      });
       const socket = connectSocket();
 
       pc.onicecandidate = (event) => {
@@ -185,7 +198,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       pcRef.current = pc;
       return pc;
     },
-    [attachRemoteTrack, getIceServers],
+    [attachRemoteTrack, resolveIceServers],
   );
 
   const markCallConnected = useCallback((callId: string, answeredAt: number): void => {
@@ -233,19 +246,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       if (activeCallRef.current) return;
 
       const callId = generateCallId();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: params.callType === "video",
-      });
-      setLocalStream(stream);
-
-      const pc = createPeerConnection(params.conversationId, callId);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      setActiveCall({
+      const outgoingCall: ActiveCall = {
         callId,
         conversationId: params.conversationId,
         callType: params.callType,
@@ -253,21 +254,48 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
         remoteUserId: params.remoteUserId,
         remoteName: params.remoteName,
         remoteAvatarUrl: params.remoteAvatarUrl ?? null,
-      });
+      };
+      activeCallRef.current = outgoingCall;
+      setActiveCall(outgoingCall);
 
-      await joinCallRoom(params.conversationId);
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: params.callType === "video",
+        });
+        setLocalStream(stream);
 
-      connectSocket().emit(SOCKET_EVENTS.CALL_INVITE, {
-        conversationId: params.conversationId,
-        callId,
-        callerId: user?.id,
-        callerName: user?.name ?? "Unknown",
-        callerAvatarUrl: user?.avatarUrl ?? null,
-        callType: params.callType,
-        offer,
-      });
+        const pc = await createPeerConnection(params.conversationId, callId);
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await waitForIceGathering(pc);
+        if (activeCallRef.current?.callId !== callId) return;
+
+        const localOffer = toSessionDescription(pc.localDescription);
+        if (!localOffer) {
+          cleanup();
+          return;
+        }
+
+        await joinCallRoom(params.conversationId);
+        if (activeCallRef.current?.callId !== callId) return;
+
+        connectSocket().emit(SOCKET_EVENTS.CALL_INVITE, {
+          conversationId: params.conversationId,
+          callId,
+          callerId: user?.id,
+          callerName: user?.name ?? "Unknown",
+          callerAvatarUrl: user?.avatarUrl ?? null,
+          callType: params.callType,
+          offer: localOffer,
+        });
+      } catch {
+        if (activeCallRef.current?.callId === callId) cleanup();
+      }
     },
-    [createPeerConnection, joinCallRoom, user?.id, user?.name, user?.avatarUrl],
+    [cleanup, createPeerConnection, joinCallRoom, user?.id, user?.name, user?.avatarUrl],
   );
 
   const acceptCall = useCallback(async (): Promise<void> => {
@@ -282,23 +310,31 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
     });
     setLocalStream(stream);
 
-    const pc = createPeerConnection(call.conversationId, call.callId);
+    const pc = await createPeerConnection(call.conversationId, call.callId);
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
     await pc.setRemoteDescription(pendingOfferRef.current);
+    await flushPendingCandidates();
 
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
-    await flushPendingCandidates();
+    await waitForIceGathering(pc);
+    if (activeCallRef.current?.callId !== call.callId) return;
+
+    const localAnswer = toSessionDescription(pc.localDescription);
+    if (!localAnswer) {
+      cleanup();
+      return;
+    }
 
     connectSocket().emit(SOCKET_EVENTS.CALL_ANSWER, {
       conversationId: call.conversationId,
       callId: call.callId,
-      answer,
+      answer: localAnswer,
     });
 
     setActiveCall((prev) => (prev ? { ...prev, isIncoming: false } : prev));
     pendingOfferRef.current = null;
-  }, [createPeerConnection, flushPendingCandidates]);
+  }, [cleanup, createPeerConnection, flushPendingCandidates]);
 
   const rejectCall = useCallback((): void => {
     const call = activeCallRef.current;
@@ -399,8 +435,10 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
 
     const onIce = async (payload: CallIceCandidatePayload): Promise<void> => {
       const call = activeCallRef.current;
-      if (!pcRef.current || !call || payload.callId !== call.callId) return;
-      if (!pcRef.current.remoteDescription) {
+      if (!call || payload.callId !== call.callId) return;
+      // Queue until the peer connection has a remote description (callee has not
+      // accepted yet, or caller is still waiting for the answer).
+      if (!pcRef.current?.remoteDescription) {
         pendingCandidatesRef.current.push(payload.candidate);
         return;
       }

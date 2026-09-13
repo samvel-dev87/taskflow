@@ -20,6 +20,7 @@ import type {
 } from "./chat.types";
 import { toPublicUserProfile } from "./chat.types";
 import { buildCallLogPreview } from "./call-log.util";
+import { buildIceServers } from "./rtc-config.util";
 
 function toMessageDto(message: {
   id: string;
@@ -228,20 +229,10 @@ export async function markRead(
   emitChatRead(conversationId, userId, readAt);
 }
 
-export function getRtcConfig(): { iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> } {
-  const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
-    { urls: "stun:stun.l.google.com:19302" },
-  ];
-
-  if (env.TURN_URL) {
-    iceServers.push({
-      urls: env.TURN_URL,
-      username: env.TURN_USERNAME,
-      credential: env.TURN_CREDENTIAL,
-    });
-  }
-
-  return { iceServers };
+export function getRtcConfig(): { iceServers: ReturnType<typeof buildIceServers> } {
+  return {
+    iceServers: buildIceServers(env.TURN_URL, env.TURN_USERNAME, env.TURN_CREDENTIAL),
+  };
 }
 
 export async function recordCallLog(params: {
